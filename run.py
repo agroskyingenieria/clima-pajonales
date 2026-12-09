@@ -1,0 +1,34 @@
+"""Uso:  python run.py pluviometros | pronostico | davis | ideam | panel | todo"""
+import sys
+import traceback
+from clima import ensemble, metno, weatherlink, ideam, panel, pluviometros
+from clima.almacen import agregar
+
+
+def t_pronostico():
+    # Instantánea histórica (se agrega, no se borra): sirve luego para medir la precisión.
+    agregar("ensemble_historico", ensemble.correr(), ["generado_utc", "finca", "modelo", "fecha"])
+    agregar("metno_historico", metno.correr(), ["generado_utc", "finca", "fecha"])
+
+
+def t_davis():
+    agregar("davis_actual", weatherlink.correr(), ["ts_utc", "estacion", "lsid", "campo"])
+
+
+def t_ideam():
+    agregar("ideam_horario", ideam.correr(), ["fecha_local", "estacion", "variable"])
+
+
+TAREAS = {"pluviometros": pluviometros.correr, "pronostico": t_pronostico, "davis": t_davis, "ideam": t_ideam, "panel": panel.construir}
+
+if __name__ == "__main__":
+    pedido = sys.argv[1] if len(sys.argv) > 1 else "todo"
+    nombres = ["pluviometros", "pronostico", "davis", "ideam", "panel"] if pedido == "todo" else [pedido]
+    fallos = 0
+    for n in nombres:
+        try:
+            TAREAS[n]()
+        except Exception:  # una fuente caída no debe tumbar las demás
+            fallos += 1
+            print(f"[{n}] ERROR:\n{traceback.format_exc(limit=2)}")
+    sys.exit(1 if fallos == len(nombres) else 0)
