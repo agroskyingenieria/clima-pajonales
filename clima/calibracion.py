@@ -128,11 +128,14 @@ def correr(forzar=True):
         if not necesita_correr():
             print("[calibracion] resultados recientes; no se repite")
             return
-        if marca.exists() and datetime.now().timestamp() - marca.stat().st_mtime < 24 * 3600:
+        try:
+            ultimo = datetime.fromisoformat(marca.read_text().split()[0])
+        except Exception:
+            ultimo = None
+        if ultimo and (datetime.now() - ultimo).total_seconds() < 24 * 3600 and "fallo" in marca.read_text():
             print("[calibracion] último intento fallido hace menos de 24 h; se reintenta más tarde")
             return
     DATOS.mkdir(exist_ok=True)
-    marca.write_text(datetime.now().isoformat())
     obs = _obs()
     if obs.empty:
         raise RuntimeError("Falta data/lluvia_finca_diaria.csv (corra pluviometros primero).")
@@ -148,6 +151,7 @@ def correr(forzar=True):
             x["finca"], x["modelo"] = finca, etiqueta
             pares.append(x)
     if not pares:
+        marca.write_text(datetime.now().isoformat() + " fallo")
         raise RuntimeError("La API histórica no devolvió datos para ningún modelo (ver registro).")
     par = pd.concat(pares, ignore_index=True)
     par.to_csv(DATOS / "calibracion_pares.csv", index=False)
