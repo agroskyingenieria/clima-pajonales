@@ -1,7 +1,7 @@
-"""Uso:  python run.py pluviometros | pronostico | davis | ideam | panel | todo"""
+"""Uso:  python run.py pluviometros | pronostico | davis | ideam | estaciones | verificacion | panel | dashboard | todo"""
 import sys
 import traceback
-from clima import ensemble, metno, weatherlink, ideam, panel, pluviometros
+from clima import ensemble, metno, weatherlink, ideam, panel, dashboard, pluviometros, verificacion, estaciones
 from clima.almacen import agregar
 
 
@@ -17,13 +17,14 @@ def t_davis():
 
 def t_ideam():
     agregar("ideam_horario", ideam.correr(), ["fecha_local", "estacion", "variable"])
+    agregar("ideam_precip_10min", ideam.correr_precip(), ["fecha_local", "estacion"])
 
 
-TAREAS = {"pluviometros": pluviometros.correr, "pronostico": t_pronostico, "davis": t_davis, "ideam": t_ideam, "panel": panel.construir}
+TAREAS = {"pluviometros": pluviometros.correr, "pronostico": t_pronostico, "davis": t_davis, "ideam": t_ideam, "estaciones": estaciones.correr, "verificacion": verificacion.correr, "panel": panel.construir, "dashboard": dashboard.construir}
 
 if __name__ == "__main__":
     pedido = sys.argv[1] if len(sys.argv) > 1 else "todo"
-    nombres = ["pluviometros", "pronostico", "davis", "ideam", "panel"] if pedido == "todo" else [pedido]
+    nombres = ["pluviometros", "pronostico", "davis", "ideam", "estaciones", "verificacion", "panel", "dashboard"] if pedido == "todo" else [pedido]
     fallos = 0
     for n in nombres:
         try:
