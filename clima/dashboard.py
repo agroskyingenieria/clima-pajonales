@@ -162,6 +162,25 @@ def estado_estaciones(dv):
     return out
 
 
+def verificacion():
+    """Pronóstico vs lluvia medida por estaciones automáticas (calculado por verificacion.py)."""
+    d, r, e = _leer("verificacion_diaria"), _leer("verificacion_resumen"), _leer("lluvia_estaciones_diaria")
+    out = {}
+    for finca, (fuente, est) in ESTACION_FINCA.items():
+        ok = e[(e.estacion.astype(str) == str(est)) & (e.estado == "OK")] if not e.empty else e
+        item = {"fuente": f"{fuente} {est}", "obs_hasta": str(ok.fecha.max()) if not ok.empty else None, "dias": [], "resumen": []}
+        if not d.empty:
+            x = d[d.finca == finca].sort_values(["fecha", "lead_dias"], ascending=[False, True]).head(90)
+            item["dias"] = [{"fecha": str(r_.fecha), "lead": int(r_.lead_dias), "pron": _num(r_.pron_media_mm), "prob": _num(r_.pron_prob_ge1mm_pct),
+                             "met": _num(getattr(r_, "metno_mm", None)), "obs": _num(r_.obs_mm)} for r_ in x.itertuples()]
+        if not r.empty:
+            item["resumen"] = [{"lead": int(q.lead_dias), "n": int(q.n_dias), "obs": _num(q.obs_media_mm), "mae": _num(q.mae_ensemble_mm),
+                                "sesgo": _num(q.sesgo_ensemble_mm), "mae_met": _num(q.mae_metno_mm), "brier": _num(q.brier_ge1mm)}
+                               for q in r[r.finca == finca].itertuples()]
+        out[finca] = item
+    return out
+
+
 def lluvia_mes(hoy):
     """Lluvia del mes en curso por ESTACIÓN (Pajonales: IDEAM 10 min; El Triunfo: Davis). Con cobertura."""
     mes = hoy.strftime("%Y-%m")
@@ -271,6 +290,7 @@ def construir():
              "ref_pluviometros": referencia_pluviometros(hoy)}
     datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     datos["calibracion"] = calibracion()
+    datos["verificacion"] = verificacion()
     (DOCS / "datos.json").write_text(json.dumps(datos, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     (DOCS / "index.html").write_text(HTML, encoding="utf-8")
     print("[dashboard] docs/index.html y docs/datos.json generados")
@@ -311,6 +331,7 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <section><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
 </div>
 <section><h2>¿Qué tan normal es este mes?</h2><div id=ctx></div></section>
+<section><h2>¿Acertó el pronóstico? (contra estaciones automáticas)</h2><div id=ver></div></section>
 <section><h2>Calibración de los modelos con tu histórico</h2><div id=cal></div></section>
 <section><h2>Pronóstico de temperatura y viento (MET Norway)</h2><div id=ptv></div></section>
 <p class=meta>Pluviómetros manuales: solo referencia por zona e histórico (no validan el pronóstico). <a href="detalle.html">Ver tablas de detalle</a>. La página se actualiza sola cada 5 min.</p>
@@ -372,6 +393,16 @@ function render(){
   else h='<p>Sin datos.</p>';
   const rf=D.ref_pluviometros;if(rf&&rf.meses[F])h+=`<p class=meta>Referencia (pluviómetros manuales, cargados hasta ${rf.ultimo_dia_cargado}): ${rf.meses[F].mes} = ${nf(rf.meses[F].mm)} mm.</p>`;
   $('mes').innerHTML=h;
+  // verificación
+  const V=(D.verificacion||{})[F];
+  if(V&&V.dias.length){
+    const l1=V.dias.filter(x=>x.lead===1&&x.obs!=null);
+    const ac=l1.filter(x=>(x.prob>=50)===(x.obs>=1)).length;
+    let t=`<p>Estación de referencia: <b>${V.fuente}</b>. Días comparados (pronóstico de 1 día antes): <b>${l1.length}</b>`+(l1.length?` · acertó si llovería o no (≥1 mm) en <b>${ac}</b> de ${l1.length} días (${Math.round(100*ac/l1.length)} %)`:'')+'.</p>';
+    if(V.resumen.length)t+='<table><tr><th>Días de anticipación</th><th>Días comparados</th><th>Lluvia medida (media mm)</th><th>Error medio (mm)</th><th>Sesgo (mm; + = pronostica de más)</th><th>Error MET Norway (mm)</th><th>Brier ≥1 mm (0 mejor; 0,25 = azar)</th></tr>'+V.resumen.map(q=>`<tr><td>${q.lead}</td><td>${q.n}</td><td>${nf(q.obs)}</td><td>${nf(q.mae)}</td><td>${nf(q.sesgo)}</td><td>${nf(q.mae_met)}</td><td>${nf(q.brier,3)}</td></tr>`).join('')+'</table>';
+    t+='<p><b>Día a día</b> (más recientes primero)</p><table><tr><th>Día</th><th>Anticipación</th><th>Pronóstico (mm)</th><th>Prob. ≥1 mm</th><th>MET Norway (mm)</th><th>Medido (mm)</th><th>Resultado</th></tr>'+V.dias.slice(0,30).map(x=>`<tr><td>${dl(x.fecha)}</td><td>${x.lead} d</td><td>${nf(x.pron)}</td><td>${x.prob==null?'–':Math.round(x.prob)+'%'}</td><td>${nf(x.met)}</td><td><b>${nf(x.obs)}</b></td><td>${x.obs==null||x.prob==null?'–':((x.prob>=50)===(x.obs>=1)?'✔ acertó':'✘ falló')}</td></tr>`).join('')+'</table><p class=meta>Solo días completos de la estación. Resultado: acierta si la probabilidad de ≥1 mm fue ≥ 50 % y llovió ≥ 1 mm, o fue < 50 % y no llovió.</p>';
+    $('ver').innerHTML=t}
+  else $('ver').innerHTML=`<p>Todavía no hay días comparables para ${F}. Se compara contra <b>${V?V.fuente:'la estación'}</b>, solo con días completos y pronósticos emitidos antes de cada día.</p><p class=meta>Último día con lectura completa de esa estación: ${V&&V.obs_hasta?V.obs_hasta:'ninguno aún'}. Los pronósticos guardados empiezan el 2026-12-09.</p>`;
   // estado de las estaciones
   const dur=m=>m==null?'':m<90?Math.round(m)+' min':m<2880?nf(m/60,1)+' h':nf(m/1440,1)+' días';
   $('est').innerHTML='<table><tr><th>Estación</th><th>Finca</th><th>Fuente</th><th>Última conexión (hora Colombia)</th><th>Hace</th><th>Estado</th></tr>'+(D.estaciones||[]).map(e=>{const b=e.estado==='ok'?['#2b8a3e','Conectada']:e.estado==='sin_reportar'?['#c92a2a','Sin reportar']:['#868e96','Sin acceso por API'];
