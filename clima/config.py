@@ -38,3 +38,10 @@ IDEAM_ESTACIONES = {
 # WeatherLink v2 (Davis). Llaves SOLO por variables de entorno / Secrets.
 WL_BASE = "https://api.weatherlink.com/v2"
 WL_STATION_ID = os.environ.get("WEATHERLINK_STATION_ID", "201705")  # El Triunfo
+
+# Estación automática que valida el pronóstico de cada finca (NO los pluviómetros manuales,
+# que se cargan con retraso y quedan solo como referencia histórica/por zona).
+ESTACION_FINCA = {
+    "Pajonales": ("IDEAM", "0021255160"),
+    "El Triunfo": ("DAVIS", "201705"),
+}

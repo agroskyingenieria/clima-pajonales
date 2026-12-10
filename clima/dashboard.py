@@ -1,0 +1,280 @@
+"""Dashboard dinámico: escribe docs/datos.json (datos listos) y docs/index.html (página que lee el JSON
+y se refresca sola cada 5 min). No inventa datos: lo que falta se muestra como «sin dato»."""
+import json
+import math
+from datetime import datetime, timedelta
+import pandas as pd
+from .config import DATOS, DOCS, FINCAS, ESTACION_FINCA, ZONA
+
+IDEAM_REG_DIA = 144
+
+
+def _leer(n, **kw):
+    r = DATOS / f"{n}.csv"
+    return pd.read_csv(r, dtype={"estacion": str}, **kw) if r.exists() else pd.DataFrame()
+
+
+def _num(x):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(x) else round(x, 2)
+
+
+def _ahora():
+    return pd.Timestamp.now(tz=ZONA)
+
+
+def pronostico(hoy):
+    ens, met = _leer("ensemble_historico"), _leer("metno_historico")
+    out = {}
+    if ens.empty:
+        return out
+    ens = ens[ens.generado_utc == ens.generado_utc.max()]
+    ensc = ens[ens.modelo == "Combinado"]
+    if ensc.empty:
+        ensc = ens.drop_duplicates(["finca", "fecha"])
+    for finca in FINCAS:
+        e = ensc[ensc.finca == finca].copy()
+        e["f"] = pd.to_datetime(e.fecha, errors="coerce").dt.date
+        e = e[e.f >= hoy].sort_values("f").head(7)
+        m = {}
+        if not met.empty:
+            mm = met[(met.finca == finca) & (met.generado_utc == met.generado_utc.max())]
+            m = {str(pd.to_datetime(r.fecha).date()): r for r in mm.itertuples()}
+        dias = []
+        for r in e.itertuples():
+            k = str(r.f)
+            x = m.get(k)
+            dias.append({"fecha": k, "media_mm": _num(r.media_mm), "p10_mm": _num(r.p10_mm), "p90_mm": _num(r.p90_mm),
+                         "p1": _num(r.prob_ge_1mm_pct), "p5": _num(r.prob_ge_5mm_pct),
+                         "p10": _num(r.prob_ge_10mm_pct), "p20": _num(r.prob_ge_20mm_pct),
+                         "metno_mm": _num(getattr(x, "metno_mm", None)) if x is not None else None,
+                         "tmin": _num(getattr(x, "tmin_c", None)) if x is not None else None,
+                         "tmax": _num(getattr(x, "tmax_c", None)) if x is not None else None,
+                         "viento": _num(getattr(x, "viento_ms_media", None)) if x is not None else None})
+        out[finca] = {"generado_utc": str(ens.generado_utc.iloc[0]), "dias": dias}
+    return out
+
+
+def davis():
+    d = _leer("davis_actual")
+    if d.empty:
+        return None
+    ult = d[d.ts_utc == d.ts_utc.max()]
+    v = dict(zip(ult.campo, ult.valor))
+    ll = ult[ult.campo == "rainfall_day_mm"]
+    lsid = ll.lsid.iloc[0] if not ll.empty else None
+    ts = ult[(ult.campo == "ts") & ((ult.lsid == lsid) if lsid is not None else True)]
+    ts_obs = float(ts.valor.max()) if not ts.empty else None
+    obs = pd.to_datetime(ts_obs, unit="s", utc=True).tz_convert(ZONA) if ts_obs else None
+    edad_min = int((_ahora() - obs).total_seconds() // 60) if obs is not None else None
+    f2c = lambda x: None if x is None else round((x - 32) / 1.8, 1)
+    g = lambda k: _num(v.get(k))
+    return {"estacion": str(ult.estacion.iloc[0]), "obs_local": obs.strftime("%Y-%m-%d %H:%M") if obs is not None else None,
+            "edad_min": edad_min, "al_dia": edad_min is not None and edad_min <= 120,
+            "temp_c": f2c(g("temp")), "hum": g("hum"),
+            "viento_ms": None if g("wind_speed_last") is None else round(g("wind_speed_last") * 0.44704, 1),
+            "viento10_ms": None if g("wind_speed_avg_last_10_min") is None else round(g("wind_speed_avg_last_10_min") * 0.44704, 1),
+            "dir_deg": g("wind_dir_last"), "lluvia_hoy_mm": g("rainfall_day_mm"), "lluvia_mes_mm": g("rainfall_month_mm")}
+
+
+def davis_serie(horas=72):
+    d = _leer("davis_actual")
+    if d.empty:
+        return []
+    t = d[d.campo == "temp"][["ts_utc", "lsid", "valor"]].rename(columns={"valor": "temp"})
+    w = d[d.campo == "wind_speed_avg_last_10_min"][["ts_utc", "lsid", "valor"]].rename(columns={"valor": "w"})
+    o = d[d.campo == "ts"][["ts_utc", "lsid", "valor"]].rename(columns={"valor": "ts"})
+    x = t.merge(o, on=["ts_utc", "lsid"]).merge(w, on=["ts_utc", "lsid"], how="left").drop_duplicates("ts")
+    x["t"] = pd.to_datetime(x.ts, unit="s", utc=True).dt.tz_convert(ZONA)
+    x = x[x.t >= _ahora() - pd.Timedelta(hours=horas)].sort_values("t")
+    return [{"t": r.t.strftime("%Y-%m-%dT%H:%M"), "temp_c": round((r.temp - 32) / 1.8, 1),
+             "viento_ms": None if pd.isna(r.w) else round(r.w * 0.44704, 1)} for r in x.itertuples()]
+
+
+def ideam_serie(est="0021255160", horas=72):
+    d = _leer("ideam_horario")
+    if d.empty:
+        return []
+    d = d[d.estacion == est].copy()
+    d["t"] = pd.to_datetime(d.fecha_local, errors="coerce")
+    d = d[d.t >= pd.Timestamp.now(tz=ZONA).tz_localize(None) - pd.Timedelta(hours=horas)]
+    p = d.pivot_table(index="t", columns="variable", values="valor", aggfunc="last").sort_index()
+    return [{"t": t.strftime("%Y-%m-%dT%H:%M"), "temp_c": _num(r.get("temperatura_C")),
+             "viento_ms": _num(r.get("viento_vel_ms")), "dir_deg": _num(r.get("viento_dir_grados"))}
+            for t, r in p.iterrows()]
+
+
+def lluvia_mes(hoy):
+    """Lluvia del mes en curso por ESTACIÓN (Pajonales: IDEAM 10 min; El Triunfo: Davis). Con cobertura."""
+    mes = hoy.strftime("%Y-%m")
+    out = {}
+    p = _leer("ideam_precip_10min")
+    fuente, est = ESTACION_FINCA["Pajonales"]
+    if not p.empty:
+        p = p[p.estacion == est].copy()
+        p["t"] = pd.to_datetime(p.fecha_local, errors="coerce")
+        p = p.dropna(subset=["t"]).drop_duplicates("fecha_local")
+        p["dia"] = (p.t - pd.Timedelta(minutes=10)).dt.date
+        p = p[[str(x)[:7] == mes for x in p.dia]]
+        dias = []
+        for dia, g in p.groupby("dia"):
+            esperado = IDEAM_REG_DIA if dia < hoy else None
+            cob = round(100 * g.t.nunique() / IDEAM_REG_DIA, 0) if esperado else None
+            dias.append({"fecha": str(dia), "mm": round(g.valor_mm.sum(), 2), "registros": int(g.t.nunique()),
+                         "cobertura_pct": cob, "parcial": dia >= hoy})
+        completo = bool(dias) and all(x["parcial"] or (x["cobertura_pct"] or 0) >= 90 for x in dias)
+        out["Pajonales"] = {"fuente": "IDEAM Hacienda Pajonales (10 min)", "dias": dias,
+                            "total_mm": round(sum(x["mm"] for x in dias), 1) if dias else None,
+                            "desde": dias[0]["fecha"] if dias else None, "serie_completa": completo}
+    dv = davis()
+    ed = _leer("lluvia_estaciones_diaria")
+    dias = []
+    if not ed.empty:
+        e = ed[(ed.fuente == "DAVIS") & (ed.estado == "OK")]
+        dias = [{"fecha": str(r.fecha), "mm": _num(r.mm), "parcial": False} for r in e.itertuples() if str(r.fecha)[:7] == mes]
+    out["El Triunfo"] = {"fuente": "Davis PAJONALES_CONSOLE1", "dias": dias,
+                         "total_mm": dv["lluvia_mes_mm"] if dv else None,
+                         "al_dia": bool(dv and dv["al_dia"]), "obs_local": dv["obs_local"] if dv else None}
+    return out
+
+
+def referencia_pluviometros(hoy):
+    d = _leer("lluvia_finca_diaria")
+    if d.empty:
+        return None
+    d["f"] = pd.to_datetime(d.fecha, errors="coerce")
+    u = d.f.max()
+    r = {"ultimo_dia_cargado": str(u.date()), "meses": {}}
+    for finca in FINCAS:
+        g = d[(d.finca == finca) & (d.f.dt.strftime("%Y-%m") == u.strftime("%Y-%m")) & (d.origen != "SIN_DATO")]
+        r["meses"][finca] = {"mes": u.strftime("%Y-%m"), "mm": round(g.mm_promedio.sum(), 1)}
+    return r
+
+
+def construir():
+    DOCS.mkdir(exist_ok=True)
+    ahora = _ahora()
+    hoy = ahora.date()
+    datos = {"generado_local": ahora.strftime("%Y-%m-%d %H:%M"), "zona": ZONA,
+             "fincas": list(FINCAS), "pronostico": pronostico(hoy), "lluvia_mes": lluvia_mes(hoy),
+             "davis": davis(), "davis_serie": davis_serie(), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
+             "ref_pluviometros": referencia_pluviometros(hoy)}
+    (DOCS / "datos.json").write_text(json.dumps(datos, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+    (DOCS / "index.html").write_text(HTML, encoding="utf-8")
+    print("[dashboard] docs/index.html y docs/datos.json generados")
+
+
+HTML = r'''<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Clima Pajonales</title>
+<style>
+:root{--az:#1f6fd1;--az2:#8fc6ff;--gr:#666;--bd:#d9dee5}
+*{box-sizing:border-box}body{font:15px system-ui,sans-serif;margin:0;background:#f4f6f9;color:#1b2430}
+header{background:#1f4e78;color:#fff;padding:12px 16px}header h1{margin:0;font-size:20px}header small{opacity:.85}
+main{max-width:1100px;margin:0 auto;padding:12px}
+.tabs{display:flex;gap:8px;margin:8px 0}.tabs button{flex:1;padding:10px;border:1px solid var(--bd);background:#fff;border-radius:8px;font-size:15px;cursor:pointer}
+.tabs button.on{background:var(--az);color:#fff;border-color:var(--az)}
+section{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:12px;margin:12px 0}
+h2{font-size:17px;margin:0 0 6px}.meta{color:var(--gr);font-size:13px}
+.kpis{display:flex;flex-wrap:wrap;gap:10px}.kpi{flex:1 1 140px;border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--gr);font-size:12px}
+.warn{background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:6px 10px;margin:6px 0;font-size:13px}
+table{border-collapse:collapse;width:100%;margin-top:8px}td,th{border:1px solid var(--bd);padding:4px 6px;text-align:center;font-size:13px}th{background:#eef2f7}
+svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:700px){.cols{grid-template-columns:1fr}}
+.legend{font-size:12px;color:var(--gr)}
+</style>
+<header><h1>Clima Pajonales</h1><small id=gen>Cargando…</small></header>
+<main>
+<div class=tabs id=tabs></div>
+<section><h2>Pronóstico de lluvia – próximos 7 días</h2>
+<div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea: probabilidad de ≥1 mm. Probabilidad = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
+<div id=pron></div></section>
+<div class=cols>
+<section><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
+<section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
+</div>
+<div class=cols>
+<section><h2>Temperatura (°C)</h2><div id=gtemp></div></section>
+<section><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
+</div>
+<section><h2>Pronóstico de temperatura y viento (MET Norway)</h2><div id=ptv></div></section>
+<p class=meta>Pluviómetros manuales: solo referencia por zona e histórico (no validan el pronóstico). <a href="detalle.html">Ver tablas de detalle</a>. La página se actualiza sola cada 5 min.</p>
+</main>
+<script>
+let D=null,F=null;
+const $=id=>document.getElementById(id);
+const nf=(x,d=1)=>x==null?'–':Number(x).toFixed(d);
+const DIA=['dom','lun','mar','mié','jue','vie','sáb'];
+function dl(f){const d=new Date(f+'T12:00:00');return DIA[d.getDay()]+' '+f.slice(8)+'/'+f.slice(5,7)}
+function svgBars(vals,labels,opt={}){
+  const W=640,H=230,pl=40,pr=10,pt=14,pb=34,n=vals.length;
+  const mx=Math.max(1,...vals.map(v=>v==null?0:v),...(opt.hi||[]).map(v=>v||0))*1.15;
+  const bw=(W-pl-pr)/Math.max(n,1);let s=`<svg viewBox="0 0 ${W} ${H}">`;
+  for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*(1-i/4);s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#e5e9ef"/><text x="${pl-4}" y="${y+4}" font-size="11" text-anchor="end" fill="#666">${(mx*i/4).toFixed(mx<10?1:0)}</text>`}
+  vals.forEach((v,i)=>{const x=pl+i*bw+bw*.2,w=bw*.6;
+    if(v!=null){const h=(H-pt-pb)*v/mx;s+=`<rect x="${x}" y="${H-pb-h}" width="${w}" height="${h}" fill="${opt.color||'#1f6fd1'}"/>`;
+      s+=`<text x="${x+w/2}" y="${H-pb-h-3}" font-size="11" text-anchor="middle">${v.toFixed(1)}</text>`}
+    if(opt.lo&&opt.hi&&opt.lo[i]!=null){const yl=H-pb-(H-pt-pb)*opt.lo[i]/mx,yh=H-pb-(H-pt-pb)*opt.hi[i]/mx,cx=x+w/2;
+      s+=`<line x1="${cx}" x2="${cx}" y1="${yl}" y2="${yh}" stroke="#1b2430" stroke-width="1.5"/><line x1="${cx-5}" x2="${cx+5}" y1="${yh}" y2="${yh}" stroke="#1b2430"/><line x1="${cx-5}" x2="${cx+5}" y1="${yl}" y2="${yl}" stroke="#1b2430"/>`}
+    s+=`<text x="${pl+i*bw+bw/2}" y="${H-pb+14}" font-size="11" text-anchor="middle" fill="#444">${labels[i]}</text>`;});
+  if(opt.prob){let pts='';opt.prob.forEach((p,i)=>{if(p==null)return;const x=pl+i*bw+bw/2,y=pt+(H-pt-pb)*(1-p/100);pts+=`${x},${y} `;s+=`<circle cx="${x}" cy="${y}" r="4" fill="#e8590c"/><text x="${x}" y="${y-7}" font-size="11" text-anchor="middle" fill="#e8590c">${Math.round(p)}%</text>`});
+    s+=`<polyline points="${pts}" fill="none" stroke="#e8590c" stroke-width="2"/>`}
+  return s+'</svg>'}
+function svgLine(pts,unit,color){
+  const v=pts.filter(p=>p.y!=null);if(v.length<2)return '<p class=meta>Sin suficientes datos de la estación todavía.</p>';
+  const W=640,H=220,pl=40,pr=10,pt=10,pb=28;const t0=Math.min(...v.map(p=>p.t)),t1=Math.max(...v.map(p=>p.t));
+  let lo=Math.min(...v.map(p=>p.y)),hi=Math.max(...v.map(p=>p.y));if(hi-lo<1){hi+=.5;lo-=.5}
+  const X=t=>pl+(W-pl-pr)*(t-t0)/Math.max(1,t1-t0),Y=y=>pt+(H-pt-pb)*(1-(y-lo)/(hi-lo));
+  let s=`<svg viewBox="0 0 ${W} ${H}">`;
+  for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*i/4;s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#e5e9ef"/><text x="${pl-4}" y="${y+4}" font-size="11" text-anchor="end" fill="#666">${(hi-(hi-lo)*i/4).toFixed(1)}</text>`}
+  for(let k=0;k<=4;k++){const t=t0+(t1-t0)*k/4,d=new Date(t);s+=`<text x="${X(t)}" y="${H-8}" font-size="11" text-anchor="middle" fill="#444">${d.getDate()}/${d.getMonth()+1} ${String(d.getHours()).padStart(2,'0')}h</text>`}
+  // separa tramos con huecos > 3 h
+  let seg=[],prev=null;v.forEach(p=>{if(prev&&p.t-prev>3*3600e3){seg.push(' ')}seg.push(`${X(p.t)},${Y(p.y)}`);prev=p.t});
+  seg.join(' ').split('  ').forEach(g=>{if(g.trim().includes(' '))s+=`<polyline points="${g.trim()}" fill="none" stroke="${color}" stroke-width="2"/>`});
+  v.forEach(p=>s+=`<circle cx="${X(p.t)}" cy="${Y(p.y)}" r="2" fill="${color}"/>`);
+  return s+'</svg>'}
+function pts(arr,k){return arr.map(r=>({t:new Date(r.t).getTime(),y:r[k]}))}
+function render(){
+  if(!D)return;$('gen').textContent='Actualizado '+D.generado_local+' (hora Colombia)';
+  $('tabs').innerHTML=D.fincas.map(f=>`<button class="${f===F?'on':''}" onclick="F='${f}';render()">${f}</button>`).join('');
+  // pronóstico
+  const p=(D.pronostico[F]||{}).dias||[];
+  if(!p.length)$('pron').innerHTML='<p>Sin pronóstico guardado todavía.</p>';
+  else{const lab=p.map(x=>dl(x.fecha));
+    $('pron').innerHTML=svgBars(p.map(x=>x.media_mm),lab,{lo:p.map(x=>x.p10_mm),hi:p.map(x=>x.p90_mm),prob:p.map(x=>x.p1)})+
+    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th></tr>'+
+    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+'</tr>').join('')+'</table>'+
+    `<p class=meta>Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
+  // lluvia del mes
+  const m=D.lluvia_mes[F];let h='';
+  if(m){const dias=(m.dias||[]);
+    h+=`<div class=kpis><div class=kpi><b>${nf(m.total_mm)} mm</b><span>acumulado del mes · ${m.fuente}</span></div></div>`;
+    if(F==='Pajonales'&&m.dias.length){h+=m.serie_completa?'':'<div class=warn>La serie del mes tiene huecos: el total puede ser menor al real.</div>';
+      h+=`<p class=meta>Suma de registros de 10 min desde ${m.desde}. El día de hoy es parcial.</p>`}
+    if(F==='El Triunfo'){if(!m.al_dia)h+=`<div class=warn>La Davis no reporta desde ${m.obs_local||'?'}: el acumulado es el último que informó la consola.</div>`;
+      h+='<p class=meta>Total tomado del acumulado mensual de la consola; las barras muestran solo días completos medidos por la Davis.</p>'}
+    h+=dias.length?svgBars(dias.map(x=>x.mm),dias.map(x=>x.fecha.slice(8)),{color:'#2b8a3e'}):'<p class=meta>Aún no hay días completos del mes para graficar.</p>'}
+  else h='<p>Sin datos.</p>';
+  const rf=D.ref_pluviometros;if(rf&&rf.meses[F])h+=`<p class=meta>Referencia (pluviómetros manuales, cargados hasta ${rf.ultimo_dia_cargado}): ${rf.meses[F].mes} = ${nf(rf.meses[F].mm)} mm.</p>`;
+  $('mes').innerHTML=h;
+  // ahora
+  let a='';const dv=D.davis,id=D.ideam.serie;
+  if(F==='El Triunfo'&&dv){a=(dv.al_dia?'':`<div class=warn>Davis sin reportar desde ${dv.obs_local} (hace ${Math.round((dv.edad_min||0)/60)} h). Se muestra la última lectura.</div>`)+
+    `<div class=kpis><div class=kpi><b>${nf(dv.temp_c)} °C</b><span>Temperatura</span></div><div class=kpi><b>${nf(dv.viento_ms)} m/s</b><span>Viento (${nf(dv.viento_ms*3.6,0)} km/h)</span></div><div class=kpi><b>${nf(dv.dir_deg,0)}°</b><span>Dirección</span></div><div class=kpi><b>${nf(dv.hum,0)} %</b><span>Humedad</span></div></div><p class=meta>Davis PAJONALES_CONSOLE1 · lectura ${dv.obs_local}</p>`}
+  else if(F==='Pajonales'&&id.length){const u=id[id.length-1];a=`<div class=kpis><div class=kpi><b>${nf(u.temp_c)} °C</b><span>Temperatura</span></div><div class=kpi><b>${nf(u.viento_ms)} m/s</b><span>Viento (${nf(u.viento_ms==null?null:u.viento_ms*3.6,0)} km/h)</span></div><div class=kpi><b>${nf(u.dir_deg,0)}°</b><span>Dirección</span></div></div><p class=meta>IDEAM Hacienda Pajonales · dato horario ${u.t.replace('T',' ')}</p>`}
+  else a='<p>Sin lecturas de estación todavía.</p>';
+  $('ahora').innerHTML=a;
+  // gráficas (últimas 72 h)
+  const ser=F==='El Triunfo'?D.davis_serie:id;
+  $('gtemp').innerHTML=svgLine(pts(ser,'temp_c'),'°C','#e8590c')+`<p class=meta>${F==='El Triunfo'?'Davis':'IDEAM Hacienda Pajonales'} · últimas 72 h</p>`;
+  $('gviento').innerHTML=svgLine(pts(ser,'viento_ms'),'m/s','#1f6fd1')+`<p class=meta>${F==='El Triunfo'?'Davis (prom. 10 min)':'IDEAM Hacienda Pajonales (dato horario)'}</p>`;
+  // pronóstico T y viento
+  const q=p.filter(x=>x.tmax!=null);
+  $('ptv').innerHTML=q.length?'<table><tr><th>Día</th><th>Mín (°C)</th><th>Máx (°C)</th><th>Viento medio (m/s)</th></tr>'+q.map(x=>`<tr><td>${dl(x.fecha)}</td><td>${nf(x.tmin)}</td><td>${nf(x.tmax)}</td><td>${nf(x.viento)}</td></tr>`).join('')+'</table><p class=meta>Valores aproximados: en días lejanos MET Norway entrega un dato cada 6 h.</p>':'<p class=meta>Aún no hay pronóstico de temperatura y viento guardado (se llena en la próxima corrida).</p>';
+}
+async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render()}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
+cargar();setInterval(cargar,300000);
+</script></html>'''
