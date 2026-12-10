@@ -55,6 +55,9 @@ def _obs():
     if not r.exists():
         return pd.DataFrame()
     d = pd.read_csv(r, parse_dates=["fecha"])
+    # Solo hasta la última fecha con lectura real: después, "sin fila" aún no significa "no llovió" (Excel sin actualizar).
+    ultima = d.loc[d.origen == "OK", "fecha"].max()
+    d = d[d.fecha <= ultima]
     return d[d.origen != "SIN_DATO"][["fecha", "finca", "mm_promedio"]].rename(columns={"mm_promedio": "obs_mm"})
 
 
@@ -99,8 +102,23 @@ def tabla_bins(par: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(f)
 
 
+def ajuste(par: pd.DataFrame, min_dias=45, tope=(0.3, 1.5)) -> pd.DataFrame:
+    """Factor mensual = lluvia observada / lluvia pronosticada (por finca y modelo), acotado.
+    Si un mes tiene pocos días, se usa el factor de todo el año de esa finca y modelo."""
+    f = []
+    for (finca, modelo), g in par.groupby(["finca", "modelo"]):
+        glob = g.obs_mm.sum() / g.pron_mm.sum() if g.pron_mm.sum() > 0 else 1.0
+        for mes in range(1, 13):
+            h = g[g.fecha.dt.month == mes]
+            ok = len(h) >= min_dias and h.pron_mm.sum() > 0
+            fac = h.obs_mm.sum() / h.pron_mm.sum() if ok else glob
+            f.append({"finca": finca, "modelo": modelo, "mes": mes, "n_dias": len(h), "factor": round(float(min(max(fac, tope[0]), tope[1])), 2),
+                      "origen": "mes" if ok else "global"})
+    return pd.DataFrame(f)
+
+
 def necesita_correr() -> bool:
-    r = DATOS / "calibracion_metricas.csv"
+    r = DATOS / "calibracion_ajuste.csv"
     return (not r.exists()) or (datetime.now().timestamp() - r.stat().st_mtime > MAX_EDAD_DIAS * 86400)
 
 
@@ -136,4 +154,6 @@ def correr(forzar=True):
     met, bins = metricas(par), tabla_bins(par)
     met.to_csv(DATOS / "calibracion_metricas.csv", index=False)
     bins.to_csv(DATOS / "calibracion_bins.csv", index=False)
+    ajuste(par).to_csv(DATOS / "calibracion_ajuste.csv", index=False)
+    marca.unlink(missing_ok=True)
     print(f"[calibracion] {len(par)} pares; {len(met)} métricas; {len(bins)} bins")

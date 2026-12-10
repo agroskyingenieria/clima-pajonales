@@ -33,8 +33,21 @@ def _clim_diaria():
     return {(r.finca, int(r.mes), int(r.dia)): r for r in d.itertuples()}
 
 
+def _factores():
+    a = _leer("calibracion_ajuste")
+    if a.empty:
+        return {}
+    return {(r.finca, r.modelo, int(r.mes)): float(r.factor) for r in a.itertuples()}
+
+
 def pronostico(hoy):
     cd = _clim_diaria()
+    fac = _factores()
+    pm = {}
+    if not _leer("ensemble_historico").empty:
+        _e = _leer("ensemble_historico")
+        _e = _e[_e.generado_utc == _e.generado_utc.max()]
+        pm = {(r.finca, str(pd.to_datetime(r.fecha).date()), r.modelo): _num(r.media_mm) for r in _e.itertuples() if r.modelo in ("ECMWF", "GEFS")}
     ens, met = _leer("ensemble_historico"), _leer("metno_historico")
     out = {}
     if ens.empty:
@@ -57,7 +70,12 @@ def pronostico(hoy):
             x = m.get(k)
             fe = pd.Timestamp(r.f)
             c = cd.get((finca, fe.month, fe.day))
-            dias.append({"clim_p1": _num(c.p1) if c is not None else None,
+            aj = None
+            fe_, fm = pm.get((finca, k, "ECMWF")), pm.get((finca, k, "GEFS"))
+            f1, f2 = fac.get((finca, "ECMWF IFS", pd.Timestamp(r.f).month)), fac.get((finca, "GFS", pd.Timestamp(r.f).month))
+            if None not in (fe_, fm, f1, f2):
+                aj = round((51 * fe_ * f1 + 31 * fm * f2) / 82, 1)
+            dias.append({"media_aj_mm": aj, "clim_p1": _num(c.p1) if c is not None else None,
                          "clim_media_mm": _num(c.media_mm) if c is not None else None,
                          "fecha": k, "media_mm": _num(r.media_mm), "p10_mm": _num(r.p10_mm), "p90_mm": _num(r.p90_mm),
                          "p1": _num(r.prob_ge_1mm_pct), "p5": _num(r.prob_ge_5mm_pct),
@@ -313,9 +331,9 @@ function render(){
   if(!p.length)$('pron').innerHTML='<p>Sin pronóstico guardado todavía.</p>';
   else{const lab=p.map(x=>dl(x.fecha));
     $('pron').innerHTML=svgBars(p.map(x=>x.media_mm),lab,{lo:p.map(x=>x.p10_mm),hi:p.map(x=>x.p90_mm),prob:p.map(x=>x.p1)})+
-    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
-    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
-    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
+    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Ajustada con tu histórico (mm, exp.)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
+    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.media_aj_mm)}</td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
+    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. «Ajustada» = media de cada modelo × su factor mensual (lluvia observada / pronosticada en tus pluviómetros); experimental. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
   // lluvia del mes
   const m=D.lluvia_mes[F];let h='';
   if(m){const dias=(m.dias||[]);
