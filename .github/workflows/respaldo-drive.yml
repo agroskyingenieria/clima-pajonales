@@ -1,0 +1,50 @@
+name: respaldo-drive
+
+# Una vez al día (3:00 a.m. hora Colombia = 08:00 UTC) copia el proyecto completo
+# a Drive, reemplazando el contenido del zip existente. También se puede lanzar a mano.
+on:
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    env:
+      GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+      GDRIVE_FILE_ID: 18Sz9izhq5iwYD_EHMRs78K9gXDqyGk1I
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Armar zip del proyecto
+        run: |
+          mkdir -p /tmp/out
+          zip -qr /tmp/out/clima-pajonales_python.zip . -x ".git/*"
+          ls -la /tmp/out
+
+      - name: Subir a Drive
+        run: |
+          if [ -z "$GDRIVE_SA_JSON" ]; then
+            echo "Falta el Secret GDRIVE_SA_JSON: no se sube nada a Drive."
+            exit 0
+          fi
+          pip install --quiet google-api-python-client google-auth
+          python - <<'PY'
+          import json, os
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+
+          info = json.loads(os.environ["GDRIVE_SA_JSON"])
+          cred = service_account.Credentials.from_service_account_info(
+              info, scopes=["https://www.googleapis.com/auth/drive"])
+          drive = build("drive", "v3", credentials=cred, cache_discovery=False)
+          media = MediaFileUpload("/tmp/out/clima-pajonales_python.zip",
+                                  mimetype="application/zip", resumable=False)
+          r = drive.files().update(fileId=os.environ["GDRIVE_FILE_ID"],
+                                   media_body=media, fields="id,modifiedTime,size").execute()
+          print("Drive actualizado:", r)
+          PY
