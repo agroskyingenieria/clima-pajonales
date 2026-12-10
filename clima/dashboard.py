@@ -137,6 +137,31 @@ def ideam_serie(est="0021255160", horas=72):
             for t, r in p.iterrows()]
 
 
+def estado_estaciones(dv):
+    """Última conexión de cada estación: hora del último dato recibido y su antigüedad."""
+    ahora = _ahora().replace(tzinfo=None)
+    out = []
+    if dv:
+        out.append({"nombre": "Davis PAJONALES_CONSOLE1", "finca": "El Triunfo", "fuente": "WeatherLink",
+                    "ultima": dv["obs_local"], "edad_min": dv["edad_min"], "limite_min": 120, "estado": "ok" if dv["al_dia"] else "sin_reportar"})
+    for cod, nombre, finca in (("0021255160", "IDEAM Hacienda Pajonales", "Pajonales"), ("0021255090", "IDEAM Armero Granja", "referencia")):
+        ts = []
+        for n in ("ideam_horario", "ideam_precip_10min"):
+            d = _leer(n)
+            if not d.empty and "estacion" in d:
+                t = pd.to_datetime(d[d.estacion == cod].fecha_local, errors="coerce").dropna()
+                if not t.empty:
+                    ts.append(t.max())
+        if ts:
+            u = max(ts)
+            e = int((ahora - u.to_pydatetime().replace(tzinfo=None)).total_seconds() // 60)
+            out.append({"nombre": nombre, "finca": finca, "fuente": "IDEAM (datos abiertos)", "ultima": u.strftime("%Y-%m-%d %H:%M"),
+                        "edad_min": e, "limite_min": 36 * 60, "estado": "ok" if e <= 36 * 60 else "sin_reportar"})
+    out.append({"nombre": "Davis Pajonales_new", "finca": "Pajonales", "fuente": "WeatherLink", "ultima": None, "edad_min": None,
+                "limite_min": 120, "estado": "sin_acceso"})
+    return out
+
+
 def lluvia_mes(hoy):
     """Lluvia del mes en curso por ESTACIÓN (Pajonales: IDEAM 10 min; El Triunfo: Davis). Con cobertura."""
     mes = hoy.strftime("%Y-%m")
@@ -242,7 +267,7 @@ def construir():
     hoy = ahora.date()
     datos = {"generado_local": ahora.strftime("%Y-%m-%d %H:%M"), "zona": ZONA,
              "fincas": list(FINCAS), "pronostico": pronostico(hoy), "lluvia_mes": lluvia_mes(hoy),
-             "davis": davis(), "davis_serie": davis_serie(), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
+             "davis": (dv := davis()), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
              "ref_pluviometros": referencia_pluviometros(hoy)}
     datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     datos["calibracion"] = calibracion()
@@ -278,6 +303,7 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <div id=pron></div></section>
 <div class=cols>
 <section><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
+<section><h2>Estado de las estaciones</h2><div id=est></div></section>
 <section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
 </div>
 <div class=cols>
@@ -346,6 +372,10 @@ function render(){
   else h='<p>Sin datos.</p>';
   const rf=D.ref_pluviometros;if(rf&&rf.meses[F])h+=`<p class=meta>Referencia (pluviómetros manuales, cargados hasta ${rf.ultimo_dia_cargado}): ${rf.meses[F].mes} = ${nf(rf.meses[F].mm)} mm.</p>`;
   $('mes').innerHTML=h;
+  // estado de las estaciones
+  const dur=m=>m==null?'':m<90?Math.round(m)+' min':m<2880?nf(m/60,1)+' h':nf(m/1440,1)+' días';
+  $('est').innerHTML='<table><tr><th>Estación</th><th>Finca</th><th>Fuente</th><th>Última conexión (hora Colombia)</th><th>Hace</th><th>Estado</th></tr>'+(D.estaciones||[]).map(e=>{const b=e.estado==='ok'?['#2b8a3e','Conectada']:e.estado==='sin_reportar'?['#c92a2a','Sin reportar']:['#868e96','Sin acceso por API'];
+    return `<tr><td>${e.nombre}</td><td>${e.finca}</td><td>${e.fuente}</td><td>${e.ultima||'–'}</td><td>${dur(e.edad_min)}</td><td><b style="color:${b[0]}">● ${b[1]}</b></td></tr>`}).join('')+'</table><p class=meta>Davis: se considera sin reportar pasadas 2 h. IDEAM publica con cerca de un día de retraso, por eso su límite es 36 h. Pajonales_new se ve en WeatherLink pero aún no se lee desde aquí.</p>';
   // ahora
   let a='';const dv=D.davis,id=D.ideam.serie;
   if(F==='El Triunfo'&&dv){a=(dv.al_dia?'':`<div class=warn>Davis sin reportar desde ${dv.obs_local} (hace ${Math.round((dv.edad_min||0)/60)} h). Se muestra la última lectura.</div>`)+
