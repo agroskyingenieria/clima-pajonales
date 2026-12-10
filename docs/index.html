@@ -31,6 +31,7 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <section><h2>Temperatura (°C)</h2><div id=gtemp></div></section>
 <section><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
 </div>
+<section><h2>¿Qué tan normal es este mes?</h2><div id=ctx></div></section>
 <section><h2>Pronóstico de temperatura y viento (MET Norway)</h2><div id=ptv></div></section>
 <p class=meta>Pluviómetros manuales: solo referencia por zona e histórico (no validan el pronóstico). <a href="detalle.html">Ver tablas de detalle</a>. La página se actualiza sola cada 5 min.</p>
 </main>
@@ -76,9 +77,9 @@ function render(){
   if(!p.length)$('pron').innerHTML='<p>Sin pronóstico guardado todavía.</p>';
   else{const lab=p.map(x=>dl(x.fecha));
     $('pron').innerHTML=svgBars(p.map(x=>x.media_mm),lab,{lo:p.map(x=>x.p10_mm),hi:p.map(x=>x.p90_mm),prob:p.map(x=>x.p1)})+
-    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th></tr>'+
-    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+'</tr>').join('')+'</table>'+
-    `<p class=meta>Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
+    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
+    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
+    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
   // lluvia del mes
   const m=D.lluvia_mes[F];let h='';
   if(m){const dias=(m.dias||[]);
@@ -102,6 +103,11 @@ function render(){
   const ser=F==='El Triunfo'?D.davis_serie:id;
   $('gtemp').innerHTML=svgLine(pts(ser,'temp_c'),'°C','#e8590c')+`<p class=meta>${F==='El Triunfo'?'Davis':'IDEAM Hacienda Pajonales'} · últimas 72 h</p>`;
   $('gviento').innerHTML=svgLine(pts(ser,'viento_ms'),'m/s','#1f6fd1')+`<p class=meta>${F==='El Triunfo'?'Davis (prom. 10 min)':'IDEAM Hacienda Pajonales (dato horario)'}</p>`;
+  const c=(D.contexto_mes||{})[F];
+  if(c){let t=`<p>Normal de ${['','enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][c.mes]} (${c.anios} años): mediana <b>${nf(c.normal_mediana_mm,0)} mm</b> en el mes (rango típico P10–P90: ${nf(c.normal_p10_mm,0)}–${nf(c.normal_p90_mm,0)} mm), con unos ${nf(c.normal_dias_lluvia,0)} días de lluvia.</p>`;
+    if(c.actual_mm!=null&&c.hist_a_la_fecha_media_mm!=null)t+=`<div class=kpis><div class=kpi><b>${nf(c.actual_mm)} mm</b><span>medidos por la estación hasta el día ${c.hasta_dia}</span></div><div class=kpi><b>${nf(c.hist_a_la_fecha_media_mm)} mm</b><span>promedio histórico hasta ese día</span></div><div class=kpi><b>${c.percentil}</b><span>percentil (de 100): ${c.percentil<=25?'más seco de lo normal':c.percentil>=75?'más lluvioso de lo normal':'dentro de lo normal'}</span></div></div><p class=meta>Comparación aproximada: la estación es un punto y el histórico es el promedio de varios pluviómetros de la finca.</p>`;
+    else t+='<p class=meta>Sin dato de estación al día para comparar con el histórico.</p>';
+    $('ctx').innerHTML=t}else $('ctx').innerHTML='<p class=meta>Sin histórico cargado.</p>';
   // pronóstico T y viento
   const q=p.filter(x=>x.tmax!=null);
   $('ptv').innerHTML=q.length?'<table><tr><th>Día</th><th>Mín (°C)</th><th>Máx (°C)</th><th>Viento medio (m/s)</th></tr>'+q.map(x=>`<tr><td>${dl(x.fecha)}</td><td>${nf(x.tmin)}</td><td>${nf(x.tmax)}</td><td>${nf(x.viento)}</td></tr>`).join('')+'</table><p class=meta>Valores aproximados: en días lejanos MET Norway entrega un dato cada 6 h.</p>':'<p class=meta>Aún no hay pronóstico de temperatura y viento guardado (se llena en la próxima corrida).</p>';
