@@ -26,7 +26,15 @@ def _ahora():
     return pd.Timestamp.now(tz=ZONA)
 
 
+def _clim_diaria():
+    d = _leer("climatologia_diaria")
+    if d.empty:
+        return {}
+    return {(r.finca, int(r.mes), int(r.dia)): r for r in d.itertuples()}
+
+
 def pronostico(hoy):
+    cd = _clim_diaria()
     ens, met = _leer("ensemble_historico"), _leer("metno_historico")
     out = {}
     if ens.empty:
@@ -47,7 +55,11 @@ def pronostico(hoy):
         for r in e.itertuples():
             k = str(r.f)
             x = m.get(k)
-            dias.append({"fecha": k, "media_mm": _num(r.media_mm), "p10_mm": _num(r.p10_mm), "p90_mm": _num(r.p90_mm),
+            fe = pd.Timestamp(r.f)
+            c = cd.get((finca, fe.month, fe.day))
+            dias.append({"clim_p1": _num(c.p1) if c is not None else None,
+                         "clim_media_mm": _num(c.media_mm) if c is not None else None,
+                         "fecha": k, "media_mm": _num(r.media_mm), "p10_mm": _num(r.p10_mm), "p90_mm": _num(r.p90_mm),
                          "p1": _num(r.prob_ge_1mm_pct), "p5": _num(r.prob_ge_5mm_pct),
                          "p10": _num(r.prob_ge_10mm_pct), "p20": _num(r.prob_ge_20mm_pct),
                          "metno_mm": _num(getattr(x, "metno_mm", None)) if x is not None else None,
@@ -141,6 +153,40 @@ def lluvia_mes(hoy):
     return out
 
 
+def contexto_mes(hoy, lm):
+    """Mes en curso (medido por estaciones) frente al histórico de pluviómetros del mismo mes y mismos días."""
+    from . import climatologia as cl
+    mens = _leer("climatologia_mensual")
+    ser = cl._serie()
+    if mens.empty or ser.empty:
+        return {}
+    a1 = cl.anio_fin(ser)
+    out = {}
+    for finca in FINCAS:
+        m = mens[(mens.finca == finca) & (mens.mes == hoy.month)]
+        if m.empty:
+            continue
+        m = m.iloc[0]
+        x = lm.get(finca) or {}
+        if finca == "Pajonales":
+            comp = [q for q in x.get("dias", []) if not q.get("parcial")]
+            dia = int(comp[-1]["fecha"][8:]) if comp else None
+            actual = round(sum(q["mm"] for q in comp), 1) if comp else None
+        else:
+            actual = x.get("total_mm") if x.get("al_dia") else None
+            dia = hoy.day - 1 if actual is not None else None
+        hist = cl.acumulado_a_la_fecha(ser, a1, hoy.month, dia).get(finca, {}) if dia else {}
+        vals = sorted(hist.values())
+        r = {"mes": hoy.month, "anios": int(m.anios), "normal_mediana_mm": _num(m.total_mediana_mm),
+             "normal_p10_mm": _num(m.total_p10_mm), "normal_p90_mm": _num(m.total_p90_mm),
+             "normal_dias_lluvia": _num(m.dias_lluvia_medios), "actual_mm": actual, "hasta_dia": dia}
+        if vals and actual is not None:
+            r["hist_a_la_fecha_media_mm"] = round(sum(vals) / len(vals), 1)
+            r["percentil"] = round(100 * sum(1 for v in vals if v <= actual) / len(vals))
+        out[finca] = r
+    return out
+
+
 def referencia_pluviometros(hoy):
     d = _leer("lluvia_finca_diaria")
     if d.empty:
@@ -162,6 +208,7 @@ def construir():
              "fincas": list(FINCAS), "pronostico": pronostico(hoy), "lluvia_mes": lluvia_mes(hoy),
              "davis": davis(), "davis_serie": davis_serie(), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
              "ref_pluviometros": referencia_pluviometros(hoy)}
+    datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     (DOCS / "datos.json").write_text(json.dumps(datos, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     (DOCS / "index.html").write_text(HTML, encoding="utf-8")
     print("[dashboard] docs/index.html y docs/datos.json generados")
@@ -200,6 +247,7 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <section><h2>Temperatura (°C)</h2><div id=gtemp></div></section>
 <section><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
 </div>
+<section><h2>¿Qué tan normal es este mes?</h2><div id=ctx></div></section>
 <section><h2>Pronóstico de temperatura y viento (MET Norway)</h2><div id=ptv></div></section>
 <p class=meta>Pluviómetros manuales: solo referencia por zona e histórico (no validan el pronóstico). <a href="detalle.html">Ver tablas de detalle</a>. La página se actualiza sola cada 5 min.</p>
 </main>
@@ -245,9 +293,9 @@ function render(){
   if(!p.length)$('pron').innerHTML='<p>Sin pronóstico guardado todavía.</p>';
   else{const lab=p.map(x=>dl(x.fecha));
     $('pron').innerHTML=svgBars(p.map(x=>x.media_mm),lab,{lo:p.map(x=>x.p10_mm),hi:p.map(x=>x.p90_mm),prob:p.map(x=>x.p1)})+
-    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th></tr>'+
-    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+'</tr>').join('')+'</table>'+
-    `<p class=meta>Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
+    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
+    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
+    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
   // lluvia del mes
   const m=D.lluvia_mes[F];let h='';
   if(m){const dias=(m.dias||[]);
@@ -271,6 +319,11 @@ function render(){
   const ser=F==='El Triunfo'?D.davis_serie:id;
   $('gtemp').innerHTML=svgLine(pts(ser,'temp_c'),'°C','#e8590c')+`<p class=meta>${F==='El Triunfo'?'Davis':'IDEAM Hacienda Pajonales'} · últimas 72 h</p>`;
   $('gviento').innerHTML=svgLine(pts(ser,'viento_ms'),'m/s','#1f6fd1')+`<p class=meta>${F==='El Triunfo'?'Davis (prom. 10 min)':'IDEAM Hacienda Pajonales (dato horario)'}</p>`;
+  const c=(D.contexto_mes||{})[F];
+  if(c){let t=`<p>Normal de ${['','enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][c.mes]} (${c.anios} años): mediana <b>${nf(c.normal_mediana_mm,0)} mm</b> en el mes (rango típico P10–P90: ${nf(c.normal_p10_mm,0)}–${nf(c.normal_p90_mm,0)} mm), con unos ${nf(c.normal_dias_lluvia,0)} días de lluvia.</p>`;
+    if(c.actual_mm!=null&&c.hist_a_la_fecha_media_mm!=null)t+=`<div class=kpis><div class=kpi><b>${nf(c.actual_mm)} mm</b><span>medidos por la estación hasta el día ${c.hasta_dia}</span></div><div class=kpi><b>${nf(c.hist_a_la_fecha_media_mm)} mm</b><span>promedio histórico hasta ese día</span></div><div class=kpi><b>${c.percentil}</b><span>percentil (de 100): ${c.percentil<=25?'más seco de lo normal':c.percentil>=75?'más lluvioso de lo normal':'dentro de lo normal'}</span></div></div><p class=meta>Comparación aproximada: la estación es un punto y el histórico es el promedio de varios pluviómetros de la finca.</p>`;
+    else t+='<p class=meta>Sin dato de estación al día para comparar con el histórico.</p>';
+    $('ctx').innerHTML=t}else $('ctx').innerHTML='<p class=meta>Sin histórico cargado.</p>';
   // pronóstico T y viento
   const q=p.filter(x=>x.tmax!=null);
   $('ptv').innerHTML=q.length?'<table><tr><th>Día</th><th>Mín (°C)</th><th>Máx (°C)</th><th>Viento medio (m/s)</th></tr>'+q.map(x=>`<tr><td>${dl(x.fecha)}</td><td>${nf(x.tmin)}</td><td>${nf(x.tmax)}</td><td>${nf(x.viento)}</td></tr>`).join('')+'</table><p class=meta>Valores aproximados: en días lejanos MET Norway entrega un dato cada 6 h.</p>':'<p class=meta>Aún no hay pronóstico de temperatura y viento guardado (se llena en la próxima corrida).</p>';
