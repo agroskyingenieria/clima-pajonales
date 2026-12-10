@@ -1,0 +1,98 @@
+Generada,Finca,Fecha_pronostico,Dias_adelanto,mm,Nivel,Mensaje,Estado
+2026-10-26 18:44:00,Pajonales,2026-10-26,0,10.7,AMARILLA,Lluvia pronosticada de 10.7 mm en Pajonales HOY. Revise labores de campo.,NUEVA
+2026-10-26 18:44:00,Pajonales,2026-10-27,1,5.9,AMARILLA,Lluvia pronosticada de 5.9 mm en Pajonales MAÑANA. Revise labores de campo.,NUEVA
+2026-10-26 18:44:00,Pajonales,2026-10-29,3,8.7,AMARILLA,Lluvia pronosticada de 8.7 mm en Pajonales en 3 días (2026-10-29). Revise labores de campo.,NUEVA
+2026-10-26 18:44:00,El Triunfo,2026-10-26,0,6.1,AMARILLA,Lluvia pronosticada de 6.1 mm en El Triunfo HOY. Revise labores de campo.,NUEVA
+2026-10-26 18:44:00,El Triunfo,2026-10-29,3,7.8,AMARILLA,Lluvia pronosticada de 7.8 mm en El Triunfo en 3 días (2026-10-29). Revise labores de campo.,NUEVA
+2026-10-27 17:17:00,Pajonales,2026-10-28,1,7.2,AMARILLA,Lluvia pronosticada de 7.2 mm en Pajonales MAÑANA. Revise labores de campo.,NUEVA
+2026-10-27 17:17:00,Pajonales,2026-10-30,3,15.5,AMARILLA,Lluvia pronosticada de 15.5 mm en Pajonales en 3 días (2026-10-30). Revise labores de campo.,NUEVA
+2026-10-27 17:17:00,El Triunfo,2026-10-28,1,6.3,AMARILLA,Lluvia pronosticada de 6.3 mm en El Triunfo MAÑANA. Revise labores de campo.,NUEVA
+2026-10-27 17:17:00,El Triunfo,2026-10-30,3,10.3,AMARILLA,Lluvia pronosticada de 10.3 mm en El Triunfo en 3 días (2026-10-30). Revise labores de campo.,NUEVA
+2026-10-29 18:05:00,Pajonales,2026-10-31,2,5.6,AMARILLA,Lluvia pronosticada de 5.6 mm en Pajonales en 2 días (2026-10-31). Revise labores de campo.,NUEVA
+2026-10-29 18:05:00,Pajonales,2026-11-01,3,11.2,AMARILLA,Lluvia pronosticada de 11.2 mm en Pajonales en 3 días (2026-11-01). Revise labores de campo.,NUEVA
+2026-10-29 18:05:00,El Triunfo,2026-11-01,3,10.3,AMARILLA,Lluvia pronosticada de 10.3 mm en El Triunfo en 3 días (2026-11-01). Revise labores de campo.,NUEVA
+2026-10-30 00:57:00,Pajonales,2026-11-02,3,5.3,AMARILLA,Lluvia pronosticada de 5.3 mm en Pajonales en 3 días (2026-11-02). Revise labores de campo.,NUEVA
+2026-10-30 00:57:00,El Triunfo,2026-10-31,1,8.7,AMARILLA,Lluvia pronosticada de 8.7 mm en El Triunfo MAÑANA. Revise labores de campo.,NUEVA
+2026-10-30 00:57:00,El Triunfo,2026-11-02,3,6.5,AMARILLA,Lluvia pronosticada de 6.5 mm en El Triunfo en 3 días (2026-11-02). Revise labores de campo.,NUEVA
+2026-10-31 00:57:00,Pajonales,2026-11-03,3,6.3,AMARILLA,Lluvia pronosticada de 6.3 mm en Pajonales en 3 días (2026-11-03). Revise labores de campo.,NUEVA
+2026-10-31 00:57:00,El Triunfo,2026-11-03,3,5.7,AMARILLA,Lluvia pronosticada de 5.7 mm en El Triunfo en 3 días (2026-11-03). Revise labores de campo.,NUEVA
+2026-10-31 06:57:00,Pajonales,2026-11-01,1,20.9,ROJA,Lluvia pronosticada de 20.9 mm en Pajonales MAÑANA. Revise labores de campo.,NUEVA
+2026-11-01 18:57:00,El Triunfo,2026-11-04,3,5.3,AMARILLA,Lluvia pronosticada de 5.3 mm en El Triunfo en 3 días (2026-11-04). Revise labores de campo.,NUEVA
+2026-11-02 00:57:00,Pajonales,2026-11-05,3,5.9,AMARILLA,Lluvia pronosticada de 5.9 mm en Pajonales en 3 días (2026-11-05). Revise labores de campo.,NUEVA
+2026-11-02 06:57:00,Pajonales,2026-11-04,2,11.3,AMARILLA,Lluvia pronosticada de 11.3 mm en Pajonales en 2 días (2026-11-04). Revise labores de campo.,NUEVA
+2026-11-02 06:57:00,El Triunfo,2026-11-05,3,5.7,AMARILLA,Lluvia pronosticada de 5.7 mm en El Triunfo en 3 días (2026-11-05). Revise labores de campo.,NUEVA
+2026-11-03 00:57:00,Pajonales,2026-11-06,3,9.6,AMARILLA,Lluvia pronosticada de 9.6 mm en Pajonales en 3 días (2026-11-06). Revise labores de campo.,NUEVA
+2026-11-03 00:57:00,El Triunfo,2026-11-06,3,11.7,AMARILLA,Lluvia pronosticada de 11.7 mm en El Triunfo en 3 días (2026-11-06). Revise labores de campo.,NUEVA
+2026-11-04 00:57:00,Pajonales,2026-11-07,3,17.9,AMARILLA,Lluvia pronosticada de 17.9 mm en Pajonales en 3 días (2026-11-07). Revise labores de campo.,NUEVA
+2026-11-04 00:57:00,El Triunfo,2026-11-07,3,12.8,AMARILLA,Lluvia pronosticada de 12.8 mm en El Triunfo en 3 días (2026-11-07). Revise labores de campo.,NUEVA
+2026-11-05 00:57:00,El Triunfo,2026-11-08,3,5.6,AMARILLA,Lluvia pronosticada de 5.6 mm en El Triunfo en 3 días (2026-11-08). Revise labores de campo.,NUEVA
+2026-11-05 06:57:00,Pajonales,2026-11-06,1,20.6,ROJA,Lluvia pronosticada de 20.6 mm en Pajonales MAÑANA. Revise labores de campo.,NUEVA
+2026-11-05 06:57:00,Pajonales,2026-11-08,3,11.1,AMARILLA,Lluvia pronosticada de 11.1 mm en Pajonales en 3 días (2026-11-08). Revise labores de campo.,NUEVA
+2026-11-06 06:57:00,Pajonales,2026-11-09,3,6.1,AMARILLA,Lluvia pronosticada de 6.1 mm en Pajonales en 3 días (2026-11-09). Revise labores de campo.,NUEVA
+2026-11-06 18:57:00,El Triunfo,2026-11-09,3,9.9,AMARILLA,Lluvia pronosticada de 9.9 mm en El Triunfo en 3 días (2026-11-09). Revise labores de campo.,NUEVA
+2026-11-08 00:57:00,Pajonales,2026-11-11,3,8.7,AMARILLA,Lluvia pronosticada de 8.7 mm en Pajonales en 3 días (2026-11-11). Revise labores de campo.,NUEVA
+2026-11-08 18:57:00,El Triunfo,2026-11-11,3,9.3,AMARILLA,Lluvia pronosticada de 9.3 mm en El Triunfo en 3 días (2026-11-11). Revise labores de campo.,NUEVA
+2026-11-09 06:57:00,Pajonales,2026-11-12,3,12.0,AMARILLA,Lluvia pronosticada de 12 mm en Pajonales en 3 días (2026-11-12). Revise labores de campo.,NUEVA
+2026-11-09 06:57:00,El Triunfo,2026-11-12,3,14.2,AMARILLA,Lluvia pronosticada de 14.2 mm en El Triunfo en 3 días (2026-11-12). Revise labores de campo.,NUEVA
+2026-11-10 06:57:00,Pajonales,2026-11-13,3,7.7,AMARILLA,Lluvia pronosticada de 7.7 mm en Pajonales en 3 días (2026-11-13). Revise labores de campo.,NUEVA
+2026-11-10 06:57:00,El Triunfo,2026-11-13,3,7.5,AMARILLA,Lluvia pronosticada de 7.5 mm en El Triunfo en 3 días (2026-11-13). Revise labores de campo.,NUEVA
+2026-11-11 00:57:00,Pajonales,2026-11-14,3,20.7,ROJA,Lluvia pronosticada de 20.7 mm en Pajonales en 3 días (2026-11-14). Revise labores de campo.,NUEVA
+2026-11-11 00:57:00,El Triunfo,2026-11-14,3,16.1,AMARILLA,Lluvia pronosticada de 16.1 mm en El Triunfo en 3 días (2026-11-14). Revise labores de campo.,NUEVA
+2026-11-11 06:57:00,Pajonales,2026-11-14,3,15.7,AMARILLA,Lluvia pronosticada de 15.7 mm en Pajonales en 3 días (2026-11-14). Revise labores de campo.,NUEVA
+2026-11-12 00:57:00,Pajonales,2026-11-15,3,13.6,AMARILLA,Lluvia pronosticada de 13.6 mm en Pajonales en 3 días (2026-11-15). Revise labores de campo.,NUEVA
+2026-11-12 00:57:00,El Triunfo,2026-11-15,3,10.5,AMARILLA,Lluvia pronosticada de 10.5 mm en El Triunfo en 3 días (2026-11-15). Revise labores de campo.,NUEVA
+2026-11-12 06:57:00,El Triunfo,2026-11-14,2,20.9,ROJA,Lluvia pronosticada de 20.9 mm en El Triunfo en 2 días (2026-11-14). Revise labores de campo.,NUEVA
+2026-11-13 12:57:00,Pajonales,2026-11-16,3,10.2,AMARILLA,Lluvia pronosticada de 10.2 mm en Pajonales en 3 días (2026-11-16). Revise labores de campo.,NUEVA
+2026-11-13 12:57:00,El Triunfo,2026-11-16,3,7.6,AMARILLA,Lluvia pronosticada de 7.6 mm en El Triunfo en 3 días (2026-11-16). Revise labores de campo.,NUEVA
+2026-11-15 06:57:00,Pajonales,2026-11-18,3,5.7,AMARILLA,Lluvia pronosticada de 5.7 mm en Pajonales en 3 días (2026-11-18). Revise labores de campo.,NUEVA
+2026-11-16 00:57:00,El Triunfo,2026-11-19,3,5.5,AMARILLA,Lluvia pronosticada de 5.5 mm en El Triunfo en 3 días (2026-11-19). Revise labores de campo.,NUEVA
+2026-11-16 12:57:00,Pajonales,2026-11-19,3,6.0,AMARILLA,Lluvia pronosticada de 6 mm en Pajonales en 3 días (2026-11-19). Revise labores de campo.,NUEVA
+2026-11-17 06:57:00,Pajonales,2026-11-20,3,6.1,AMARILLA,Lluvia pronosticada de 6.1 mm en Pajonales en 3 días (2026-11-20). Revise labores de campo.,NUEVA
+2026-11-17 18:57:00,El Triunfo,2026-11-20,3,11.5,AMARILLA,Lluvia pronosticada de 11.5 mm en El Triunfo en 3 días (2026-11-20). Revise labores de campo.,NUEVA
+2026-11-18 00:57:00,Pajonales,2026-11-21,3,6.6,AMARILLA,Lluvia pronosticada de 6.6 mm en Pajonales en 3 días (2026-11-21). Revise labores de campo.,NUEVA
+2026-11-18 00:57:00,El Triunfo,2026-11-21,3,5.8,AMARILLA,Lluvia pronosticada de 5.8 mm en El Triunfo en 3 días (2026-11-21). Revise labores de campo.,NUEVA
+2026-11-19 06:57:00,Pajonales,2026-11-22,3,5.7,AMARILLA,Lluvia pronosticada de 5.7 mm en Pajonales en 3 días (2026-11-22). Revise labores de campo.,NUEVA
+2026-11-20 12:57:00,El Triunfo,2026-11-22,2,5.5,AMARILLA,Lluvia pronosticada de 5.5 mm en El Triunfo en 2 días (2026-11-22). Revise labores de campo.,NUEVA
+2026-11-22 06:57:00,Pajonales,2026-11-25,3,5.1,AMARILLA,Lluvia pronosticada de 5.1 mm en Pajonales en 3 días (2026-11-25). Revise labores de campo.,NUEVA
+2026-11-22 18:57:00,El Triunfo,2026-11-23,1,6.9,AMARILLA,Lluvia pronosticada de 6.9 mm en El Triunfo MAÑANA. Revise labores de campo.,NUEVA
+2026-11-22 18:57:00,El Triunfo,2026-11-25,3,6.5,AMARILLA,Lluvia pronosticada de 6.5 mm en El Triunfo en 3 días (2026-11-25). Revise labores de campo.,NUEVA
+2026-11-23 00:57:00,Pajonales,2026-11-24,1,8.0,AMARILLA,Lluvia pronosticada de 8 mm en Pajonales MAÑANA. Revise labores de campo.,NUEVA
+2026-11-23 00:57:00,Pajonales,2026-11-26,3,30.1,ROJA,Lluvia pronosticada de 30.1 mm en Pajonales en 3 días (2026-11-26). Revise labores de campo.,NUEVA
+2026-11-23 00:57:00,El Triunfo,2026-11-26,3,15.2,AMARILLA,Lluvia pronosticada de 15.2 mm en El Triunfo en 3 días (2026-11-26). Revise labores de campo.,NUEVA
+2026-11-23 06:57:00,Pajonales,2026-11-26,3,13.7,AMARILLA,Lluvia pronosticada de 13.7 mm en Pajonales en 3 días (2026-11-26). Revise labores de campo.,NUEVA
+2026-11-23 12:57:00,El Triunfo,2026-11-24,1,6.8,AMARILLA,Lluvia pronosticada de 6.8 mm en El Triunfo MAÑANA. Revise labores de campo.,NUEVA
+2026-11-24 00:57:00,Pajonales,2026-11-27,3,9.1,AMARILLA,Lluvia pronosticada de 9.1 mm en Pajonales en 3 días (2026-11-27). Revise labores de campo.,NUEVA
+2026-11-24 00:57:00,El Triunfo,2026-11-27,3,6.8,AMARILLA,Lluvia pronosticada de 6.8 mm en El Triunfo en 3 días (2026-11-27). Revise labores de campo.,NUEVA
+2026-11-24 12:57:00,El Triunfo,2026-11-26,2,20.9,ROJA,Lluvia pronosticada de 20.9 mm en El Triunfo en 2 días (2026-11-26). Revise labores de campo.,NUEVA
+2026-11-26 06:57:00,Pajonales,2026-11-28,2,8.7,AMARILLA,Lluvia pronosticada de 8.7 mm en Pajonales en 2 días (2026-11-28). Revise labores de campo.,NUEVA
+2026-11-26 06:57:00,Pajonales,2026-11-29,3,7.1,AMARILLA,Lluvia pronosticada de 7.1 mm en Pajonales en 3 días (2026-11-29). Revise labores de campo.,NUEVA
+2026-11-26 06:57:00,El Triunfo,2026-11-28,2,8.6,AMARILLA,Lluvia pronosticada de 8.6 mm en El Triunfo en 2 días (2026-11-28). Revise labores de campo.,NUEVA
+2026-11-26 06:57:00,El Triunfo,2026-11-29,3,6.7,AMARILLA,Lluvia pronosticada de 6.7 mm en El Triunfo en 3 días (2026-11-29). Revise labores de campo.,NUEVA
+2026-11-27 00:57:00,Pajonales,2026-11-30,3,12.7,AMARILLA,Lluvia pronosticada de 12.7 mm en Pajonales en 3 días (2026-11-30). Revise labores de campo.,NUEVA
+2026-11-27 00:57:00,El Triunfo,2026-11-30,3,6.1,AMARILLA,Lluvia pronosticada de 6.1 mm en El Triunfo en 3 días (2026-11-30). Revise labores de campo.,NUEVA
+2026-11-28 00:57:00,Pajonales,2026-11-30,2,23.0,ROJA,Lluvia pronosticada de 23 mm en Pajonales en 2 días (2026-11-30). Revise labores de campo.,NUEVA
+2026-11-28 00:57:00,Pajonales,2026-12-01,3,14.9,AMARILLA,Lluvia pronosticada de 14.9 mm en Pajonales en 3 días (2026-12-01). Revise labores de campo.,NUEVA
+2026-11-28 00:57:00,El Triunfo,2026-12-01,3,6.4,AMARILLA,Lluvia pronosticada de 6.4 mm en El Triunfo en 3 días (2026-12-01). Revise labores de campo.,NUEVA
+2026-11-29 00:57:00,Pajonales,2026-12-02,3,19.7,AMARILLA,Lluvia pronosticada de 19.7 mm en Pajonales en 3 días (2026-12-02). Revise labores de campo.,NUEVA
+2026-11-29 00:57:00,El Triunfo,2026-12-02,3,12.7,AMARILLA,Lluvia pronosticada de 12.7 mm en El Triunfo en 3 días (2026-12-02). Revise labores de campo.,NUEVA
+2026-11-29 06:57:00,Pajonales,2026-12-01,2,24.5,ROJA,Lluvia pronosticada de 24.5 mm en Pajonales en 2 días (2026-12-01). Revise labores de campo.,NUEVA
+2026-11-29 18:57:00,Pajonales,2026-12-02,3,26.0,ROJA,Lluvia pronosticada de 26 mm en Pajonales en 3 días (2026-12-02). Revise labores de campo.,NUEVA
+2026-11-30 00:57:00,Pajonales,2026-12-03,3,12.5,AMARILLA,Lluvia pronosticada de 12.5 mm en Pajonales en 3 días (2026-12-03). Revise labores de campo.,NUEVA
+2026-11-30 00:57:00,El Triunfo,2026-12-03,3,7.6,AMARILLA,Lluvia pronosticada de 7.6 mm en El Triunfo en 3 días (2026-12-03). Revise labores de campo.,NUEVA
+2026-12-01 00:57:00,Pajonales,2026-12-04,3,7.8,AMARILLA,Lluvia pronosticada de 7.8 mm en Pajonales en 3 días (2026-12-04). Revise labores de campo.,NUEVA
+2026-12-01 00:57:00,El Triunfo,2026-12-04,3,5.8,AMARILLA,Lluvia pronosticada de 5.8 mm en El Triunfo en 3 días (2026-12-04). Revise labores de campo.,NUEVA
+2026-12-02 00:57:00,Pajonales,2026-12-05,3,11.5,AMARILLA,Lluvia pronosticada de 11.5 mm en Pajonales en 3 días (2026-12-05). Revise labores de campo.,NUEVA
+2026-12-02 00:57:00,El Triunfo,2026-12-05,3,9.7,AMARILLA,Lluvia pronosticada de 9.7 mm en El Triunfo en 3 días (2026-12-05). Revise labores de campo.,NUEVA
+2026-12-03 00:57:00,Pajonales,2026-12-06,3,15.3,AMARILLA,Lluvia pronosticada de 15.3 mm en Pajonales en 3 días (2026-12-06). Revise labores de campo.,NUEVA
+2026-12-03 00:57:00,El Triunfo,2026-12-06,3,19.2,AMARILLA,Lluvia pronosticada de 19.2 mm en El Triunfo en 3 días (2026-12-06). Revise labores de campo.,NUEVA
+2026-12-04 00:57:00,Pajonales,2026-12-07,3,17.8,AMARILLA,Lluvia pronosticada de 17.8 mm en Pajonales en 3 días (2026-12-07). Revise labores de campo.,NUEVA
+2026-12-04 00:57:00,El Triunfo,2026-12-07,3,18.4,AMARILLA,Lluvia pronosticada de 18.4 mm en El Triunfo en 3 días (2026-12-07). Revise labores de campo.,NUEVA
+2026-12-04 06:57:00,Pajonales,2026-12-07,3,27.3,ROJA,Lluvia pronosticada de 27.3 mm en Pajonales en 3 días (2026-12-07). Revise labores de campo.,NUEVA
+2026-12-04 06:57:00,El Triunfo,2026-12-07,3,30.0,ROJA,Lluvia pronosticada de 30 mm en El Triunfo en 3 días (2026-12-07). Revise labores de campo.,NUEVA
+2026-12-05 00:57:00,El Triunfo,2026-12-08,3,5.0,AMARILLA,Lluvia pronosticada de 5 mm en El Triunfo en 3 días (2026-12-08). Revise labores de campo.,NUEVA
+2026-12-06 18:57:00,Pajonales,2026-12-09,3,5.0,AMARILLA,Lluvia pronosticada de 5 mm en Pajonales en 3 días (2026-12-09). Revise labores de campo.,NUEVA
+2026-12-07 00:57:00,Pajonales,2026-12-08,1,8.2,AMARILLA,Lluvia pronosticada de 8.2 mm en Pajonales MAÑANA. Revise labores de campo.,NUEVA
+2026-12-07 12:57:00,Pajonales,2026-12-10,3,5.4,AMARILLA,Lluvia pronosticada de 5.4 mm en Pajonales en 3 días (2026-12-10). Revise labores de campo.,NUEVA
+2026-12-08 00:57:00,Pajonales,2026-12-11,3,7.0,AMARILLA,Lluvia pronosticada de 7 mm en Pajonales en 3 días (2026-12-11). Revise labores de campo.,NUEVA
+2026-12-08 00:57:00,El Triunfo,2026-12-11,3,7.3,AMARILLA,Lluvia pronosticada de 7.3 mm en El Triunfo en 3 días (2026-12-11). Revise labores de campo.,NUEVA
+2026-12-08 18:57:00,El Triunfo,2026-12-10,2,7.4,AMARILLA,Lluvia pronosticada de 7.4 mm en El Triunfo en 2 días (2026-12-10). Revise labores de campo.,NUEVA

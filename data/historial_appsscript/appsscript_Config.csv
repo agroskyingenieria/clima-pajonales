@@ -1,0 +1,17 @@
+PARÁMETROS (editar aquí),Unnamed: 1,Unnamed: 2,Unnamed: 3,Unnamed: 4,Unnamed: 5
+Parámetro,Valor,Descripción,,,
+ALERTA_ATENCION_MM,5,mm/día pronosticados que activan alerta AMARILLA,,,
+ALERTA_FUERTE_MM,20,mm/día pronosticados que activan alerta ROJA,,,
+ALERTA_HORIZONTE_DIAS,3,Alertas solo dentro de estos días (después el pronóstico es muy incierto),,,
+LECTURA_MAX_MM,200,Lectura diaria mayor a esto se marca REVISAR (máx. histórico razonable ~140; 1 caso de 517 en 1RA PASTO fue error),,,
+ENVIAR_CORREO,SI,SI/NO: enviar resumen diario por correo,,,
+USAR_DATOS_PROPIOS,NO,NO = solo datos de plataforma (pronóstico MET Norway). SI = además muestra climatología e historial de sus pluviómetros,,,
+,,,,,
+"UMBRALES POR LABOR – PROVISIONALES, AJUSTAR CON SU CRITERIO",,,,fila tabla labores →,10.0
+Labor,mm/día que la detienen,Días secos mínimos de ventana,Activa,,
+Aplicación (fumigación/herbicida),2,1,SI,,
+Siembra / voleo,5,2,SI,,
+Fertilización,5,2,SI,,
+Cosecha,3,3,SI,,
+Preparación de suelo (rastra/arado),10,2,SI,,
+Transporte / caminos internos,20,1,SI,,
