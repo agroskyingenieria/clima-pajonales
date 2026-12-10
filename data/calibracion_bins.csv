@@ -1,0 +1,29 @@
+finca,modelo,pron_desde_mm,pron_hasta_mm,n_dias,pron_medio_mm,obs_medio_mm,p_obs_ge1mm_pct,p_obs_ge5mm_pct,p_obs_ge10mm_pct
+El Triunfo,ECMWF IFS,0.0,0.2,107,0.0,0.0,0,0,0
+El Triunfo,ECMWF IFS,0.2,1.0,80,0.6,0.8,5,4,4
+El Triunfo,ECMWF IFS,1.0,3.0,130,2.0,1.6,8,5,4
+El Triunfo,ECMWF IFS,3.0,6.0,135,4.4,1.6,9,6,5
+El Triunfo,ECMWF IFS,6.0,10.0,142,7.8,4.6,23,18,13
+El Triunfo,ECMWF IFS,10.0,20.0,237,14.9,7.7,29,25,20
+El Triunfo,ECMWF IFS,20.0,,187,30.1,8.1,36,30,25
+El Triunfo,GFS,0.0,0.2,229,0.0,0.5,4,2,1
+El Triunfo,GFS,0.2,1.0,162,0.5,1.5,9,7,7
+El Triunfo,GFS,1.0,3.0,336,1.8,2.7,15,10,8
+El Triunfo,GFS,3.0,6.0,360,4.4,3.6,21,16,10
+El Triunfo,GFS,6.0,10.0,332,7.8,5.7,29,25,20
+El Triunfo,GFS,10.0,20.0,282,13.6,7.9,33,26,22
+El Triunfo,GFS,20.0,,76,31.2,14.0,54,49,38
+Pajonales,ECMWF IFS,0.0,0.2,107,0.0,0.0,0,0,0
+Pajonales,ECMWF IFS,0.2,1.0,80,0.6,1.0,5,4,4
+Pajonales,ECMWF IFS,1.0,3.0,130,2.0,0.6,3,3,2
+Pajonales,ECMWF IFS,3.0,6.0,135,4.4,1.1,10,4,4
+Pajonales,ECMWF IFS,6.0,10.0,142,7.8,4.7,22,16,14
+Pajonales,ECMWF IFS,10.0,20.0,237,14.9,10.6,34,30,26
+Pajonales,ECMWF IFS,20.0,,187,30.1,11.3,44,34,29
+Pajonales,GFS,0.0,0.2,270,0.0,0.5,4,3,2
+Pajonales,GFS,0.2,1.0,169,0.5,1.3,8,5,5
+Pajonales,GFS,1.0,3.0,318,1.9,2.4,15,11,9
+Pajonales,GFS,3.0,6.0,371,4.3,4.3,23,15,13
+Pajonales,GFS,6.0,10.0,323,7.7,5.4,27,22,15
+Pajonales,GFS,10.0,20.0,278,13.4,10.1,39,30,27
+Pajonales,GFS,20.0,,48,28.5,20.1,56,48,42

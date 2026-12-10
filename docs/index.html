@@ -32,6 +32,7 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <section><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
 </div>
 <section><h2>¿Qué tan normal es este mes?</h2><div id=ctx></div></section>
+<section><h2>Calibración de los modelos con tu histórico</h2><div id=cal></div></section>
 <section><h2>Pronóstico de temperatura y viento (MET Norway)</h2><div id=ptv></div></section>
 <p class=meta>Pluviómetros manuales: solo referencia por zona e histórico (no validan el pronóstico). <a href="detalle.html">Ver tablas de detalle</a>. La página se actualiza sola cada 5 min.</p>
 </main>
@@ -108,6 +109,12 @@ function render(){
     if(c.actual_mm!=null&&c.hist_a_la_fecha_media_mm!=null)t+=`<div class=kpis><div class=kpi><b>${nf(c.actual_mm)} mm</b><span>medidos por la estación hasta el día ${c.hasta_dia}</span></div><div class=kpi><b>${nf(c.hist_a_la_fecha_media_mm)} mm</b><span>promedio histórico hasta ese día</span></div><div class=kpi><b>${c.percentil}</b><span>percentil (de 100): ${c.percentil<=25?'más seco de lo normal':c.percentil>=75?'más lluvioso de lo normal':'dentro de lo normal'}</span></div></div><p class=meta>Comparación aproximada: la estación es un punto y el histórico es el promedio de varios pluviómetros de la finca.</p>`;
     else t+='<p class=meta>Sin dato de estación al día para comparar con el histórico.</p>';
     $('ctx').innerHTML=t}else $('ctx').innerHTML='<p class=meta>Sin histórico cargado.</p>';
+  const cb=(D.calibracion||{})[F];
+  if(cb&&cb.length){let t='<p class=meta>Pronóstico pasado de cada modelo (corto plazo) frente a la lluvia diaria de los pluviómetros de la finca. Histórico por zona: no es validación en tiempo real.</p><table><tr><th>Modelo</th><th>Días</th><th>Sesgo (modelo/observado)</th><th>Error medio (mm)</th><th>Aciertos ≥1 mm</th><th>Falsas alarmas ≥1 mm</th><th>Aciertos ≥5 mm</th><th>Falsas alarmas ≥5 mm</th></tr>';
+    cb.forEach(x=>{const p=v=>v==null?'–':Math.round(v*100)+'%';t+=`<tr><td>${x.modelo}</td><td>${x.n}</td><td>${nf(x.sesgo,2)}</td><td>${nf(x.mae)}</td><td>${p(x.pod1)}</td><td>${p(x.far1)}</td><td>${p(x.pod5)}</td><td>${p(x.far5)}</td></tr>`});
+    t+='</table><p class=meta>Sesgo &gt; 1: el modelo pronostica más lluvia de la que cae; &lt; 1: menos.</p>';
+    const bx=cb[0].bins||[];if(bx.length){t+=`<p><b>Cuando ${cb[0].modelo} pronostica…</b></p><table><tr><th>Pronóstico (mm)</th><th>Días</th><th>Observado medio (mm)</th><th>Llovió ≥1 mm</th><th>Llovió ≥5 mm</th></tr>`+bx.map(y=>`<tr><td>${y.hasta==null?'más de '+y.desde:y.desde+' – '+y.hasta}</td><td>${y.n}</td><td>${nf(y.obs)}</td><td>${nf(y.p1,0)}%</td><td>${nf(y.p5,0)}%</td></tr>`).join('')+'</table>'}
+    $('cal').innerHTML=t}else $('cal').innerHTML='<p class=meta>Calibración aún no calculada (se calcula en la próxima corrida y luego cada 30 días).</p>';
   // pronóstico T y viento
   const q=p.filter(x=>x.tmax!=null);
   $('ptv').innerHTML=q.length?'<table><tr><th>Día</th><th>Mín (°C)</th><th>Máx (°C)</th><th>Viento medio (m/s)</th></tr>'+q.map(x=>`<tr><td>${dl(x.fecha)}</td><td>${nf(x.tmin)}</td><td>${nf(x.tmax)}</td><td>${nf(x.viento)}</td></tr>`).join('')+'</table><p class=meta>Valores aproximados: en días lejanos MET Norway entrega un dato cada 6 h.</p>':'<p class=meta>Aún no hay pronóstico de temperatura y viento guardado (se llena en la próxima corrida).</p>';
