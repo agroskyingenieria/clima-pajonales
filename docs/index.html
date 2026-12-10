@@ -78,9 +78,9 @@ function render(){
   if(!p.length)$('pron').innerHTML='<p>Sin pronóstico guardado todavía.</p>';
   else{const lab=p.map(x=>dl(x.fecha));
     $('pron').innerHTML=svgBars(p.map(x=>x.media_mm),lab,{lo:p.map(x=>x.p10_mm),hi:p.map(x=>x.p90_mm),prob:p.map(x=>x.p1)})+
-    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
-    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
-    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
+    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Ajustada con tu histórico (mm, exp.)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
+    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.media_aj_mm)}</td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
+    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. «Ajustada» = media de cada modelo × su factor mensual (lluvia observada / pronosticada en tus pluviómetros); experimental. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
   // lluvia del mes
   const m=D.lluvia_mes[F];let h='';
   if(m){const dias=(m.dias||[]);
