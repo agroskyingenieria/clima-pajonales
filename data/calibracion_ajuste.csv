@@ -1,0 +1,49 @@
+finca,modelo,mes,n_dias,factor,origen
+El Triunfo,ECMWF IFS,1,62,0.3,mes
+El Triunfo,ECMWF IFS,2,72,0.43,mes
+El Triunfo,ECMWF IFS,3,93,0.52,mes
+El Triunfo,ECMWF IFS,4,90,0.45,mes
+El Triunfo,ECMWF IFS,5,93,0.5,mes
+El Triunfo,ECMWF IFS,6,90,0.3,mes
+El Triunfo,ECMWF IFS,7,93,0.33,mes
+El Triunfo,ECMWF IFS,8,93,0.3,mes
+El Triunfo,ECMWF IFS,9,90,0.71,mes
+El Triunfo,ECMWF IFS,10,93,0.76,mes
+El Triunfo,ECMWF IFS,11,87,0.34,mes
+El Triunfo,ECMWF IFS,12,62,0.3,mes
+El Triunfo,GFS,1,155,0.3,mes
+El Triunfo,GFS,2,141,0.75,mes
+El Triunfo,GFS,3,155,0.81,mes
+El Triunfo,GFS,4,150,0.76,mes
+El Triunfo,GFS,5,155,1.0,mes
+El Triunfo,GFS,6,150,0.68,mes
+El Triunfo,GFS,7,155,0.52,mes
+El Triunfo,GFS,8,155,0.4,mes
+El Triunfo,GFS,9,150,0.77,mes
+El Triunfo,GFS,10,155,0.99,mes
+El Triunfo,GFS,11,145,0.59,mes
+El Triunfo,GFS,12,111,0.3,mes
+Pajonales,ECMWF IFS,1,62,0.3,mes
+Pajonales,ECMWF IFS,2,72,0.63,mes
+Pajonales,ECMWF IFS,3,93,0.43,mes
+Pajonales,ECMWF IFS,4,90,0.51,mes
+Pajonales,ECMWF IFS,5,93,0.55,mes
+Pajonales,ECMWF IFS,6,90,0.36,mes
+Pajonales,ECMWF IFS,7,93,0.55,mes
+Pajonales,ECMWF IFS,8,93,0.3,mes
+Pajonales,ECMWF IFS,9,90,0.82,mes
+Pajonales,ECMWF IFS,10,93,1.0,mes
+Pajonales,ECMWF IFS,11,87,0.57,mes
+Pajonales,ECMWF IFS,12,62,0.3,mes
+Pajonales,GFS,1,155,0.3,mes
+Pajonales,GFS,2,141,1.26,mes
+Pajonales,GFS,3,155,0.65,mes
+Pajonales,GFS,4,150,0.79,mes
+Pajonales,GFS,5,155,1.0,mes
+Pajonales,GFS,6,150,0.75,mes
+Pajonales,GFS,7,155,0.84,mes
+Pajonales,GFS,8,155,0.58,mes
+Pajonales,GFS,9,150,0.9,mes
+Pajonales,GFS,10,155,1.29,mes
+Pajonales,GFS,11,145,0.72,mes
+Pajonales,GFS,12,111,0.33,mes
