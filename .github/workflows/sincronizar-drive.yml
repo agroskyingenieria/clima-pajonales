@@ -1,0 +1,38 @@
+name: sincronizar-drive
+
+# Cada 15 minutos revisa si Precipitaciones.xlsx cambió en Drive. Si cambió, lo baja, recalcula y
+# republica el panel (mapa incluido). Si no hay cambios no se guarda nada. Necesita el Secret GDRIVE_SA_JSON.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+concurrency: clima
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    env:
+      GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+    steps:
+      - name: Aviso si falta la credencial
+        if: env.GDRIVE_SA_JSON == ''
+        run: echo "Falta el Secret GDRIVE_SA_JSON, no se sincroniza con Drive."
+      - uses: actions/checkout@v4
+        if: env.GDRIVE_SA_JSON != ''
+      - uses: actions/setup-python@v5
+        if: env.GDRIVE_SA_JSON != ''
+        with: { python-version: "3.12", cache: pip }
+      - if: env.GDRIVE_SA_JSON != ''
+        run: pip install -r requirements.txt
+      - if: env.GDRIVE_SA_JSON != ''
+        run: python run.py sincronizar
+      - name: Guardar si hubo cambios
+        if: env.GDRIVE_SA_JSON != ''
+        run: |
+          git config user.name "clima-bot"
+          git config user.email "clima-bot@users.noreply.github.com"
+          git add data docs
+          git diff --cached --quiet || (git commit -m "drive: Precipitaciones actualizado $(date -u +%FT%H:%MZ)" && git pull --rebase -q && git push)
