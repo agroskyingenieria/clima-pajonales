@@ -6457,9 +6457,9 @@ fecha,finca,mm_promedio,n_pluviometros,origen
 2026-12-03,Pajonales,4.1,9,OK
 2026-12-04,Pajonales,0.0,0,SIN_FILA=0
 2026-12-05,Pajonales,0.0,9,OK
-2026-12-06,Pajonales,,0,SIN_DATO
-2026-12-07,Pajonales,,0,SIN_DATO
-2026-12-08,Pajonales,,0,SIN_DATO
+2026-12-06,Pajonales,20.2,6,OK
+2026-12-07,Pajonales,0.0,0,SIN_FILA=0
+2026-12-08,Pajonales,0.0,0,SIN_FILA=0
 2026-12-09,Pajonales,30.4,7,OK
 2009-04-01,El Triunfo,17.5,2,OK
 2009-04-02,El Triunfo,0.0,0,SIN_FILA=0
@@ -12919,7 +12919,7 @@ fecha,finca,mm_promedio,n_pluviometros,origen
 2026-12-03,El Triunfo,0.0,3,OK
 2026-12-04,El Triunfo,0.0,0,SIN_FILA=0
 2026-12-05,El Triunfo,17.3,3,OK
-2026-12-06,El Triunfo,,0,SIN_DATO
-2026-12-07,El Triunfo,,0,SIN_DATO
-2026-12-08,El Triunfo,,0,SIN_DATO
+2026-12-06,El Triunfo,10.7,3,OK
+2026-12-07,El Triunfo,0.0,0,SIN_FILA=0
+2026-12-08,El Triunfo,0.0,0,SIN_FILA=0
 2026-12-09,El Triunfo,12.3,3,OK
