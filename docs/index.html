@@ -1,5 +1,7 @@
 <!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Clima Pajonales</title>
+<link rel=stylesheet href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--az:#1f6fd1;--az2:#8fc6ff;--gr:#666;--bd:#d9dee5}
 *{box-sizing:border-box}body{font:15px system-ui,sans-serif;margin:0;background:#f4f6f9;color:#1b2430}
@@ -16,6 +18,14 @@ table{border-collapse:collapse;width:100%;margin-top:8px}td,th{border:1px solid 
 svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:700px){.cols{grid-template-columns:1fr}}
 .legend{font-size:12px;color:var(--gr)}
+#mapa{height:540px;border:1px solid var(--bd);border-radius:8px;margin-top:8px}
+.mctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.mctl button,.mctl input,.mctl select{padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:#fff;font-size:14px}
+.mctl button{cursor:pointer}
+.pm{border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px #0008;text-align:center;font-weight:700;font-size:12px}
+.chip{display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 3px 0 10px;vertical-align:-1px;border:1px solid #fff;box-shadow:0 0 2px #0007}
+.leaflet-popup-content{font:13px system-ui,sans-serif;max-height:300px;overflow:auto}
+.leaflet-popup-content table{margin:4px 0}
 </style>
 <header><h1>Clima Pajonales</h1><small id=gen>Cargando…</small></header>
 <main>
@@ -28,6 +38,12 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <section><h2>Estado de las estaciones</h2><div id=est></div></section>
 <section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
 </div>
+<section><h2>Mapa de pluviómetros</h2>
+<div class=meta>Cada punto es un pluviómetro con su ubicación real. Toca un punto para ver sus lecturas por fecha. Cambia la fecha o el modo (lluvia del día / acumulado del mes).</div>
+<div class=mctl><button id=mprev title="Día anterior">◀</button><input type=date id=mfecha><button id=mnext title="Día siguiente">▶</button>
+<select id=mmodo><option value=dia>Lluvia del día (mm)</option><option value=mes>Acumulado del mes hasta la fecha (mm)</option></select>
+<button id=mult>Último día cargado</button></div>
+<div id=mavisos></div><div id=mapa></div><div class=legend id=mleyenda></div></section>
 <div class=cols>
 <section><h2>Temperatura (°C)</h2><div id=gtemp></div></section>
 <section><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
@@ -135,6 +151,77 @@ function render(){
   const q=p.filter(x=>x.tmax!=null);
   $('ptv').innerHTML=q.length?'<table><tr><th>Día</th><th>Mín (°C)</th><th>Máx (°C)</th><th>Viento medio (m/s)</th></tr>'+q.map(x=>`<tr><td>${dl(x.fecha)}</td><td>${nf(x.tmin)}</td><td>${nf(x.tmax)}</td><td>${nf(x.viento)}</td></tr>`).join('')+'</table><p class=meta>Valores aproximados: en días lejanos MET Norway entrega un dato cada 6 h.</p>':'<p class=meta>Aún no hay pronóstico de temperatura y viento guardado (se llena en la próxima corrida).</p>';
 }
-async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render()}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
+
+// ---------- Mapa de pluviómetros ----------
+let MAP=null,CAPA=null,MFECHA=null,MAJUSTADO=false;
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function sumaDias(f,n){const d=new Date(f+'T12:00:00');d.setDate(d.getDate()+n);return ymd(d)}
+function valorPunto(p,f,modo){
+  const inc=D.mapa.inciertos||[];
+  if(modo==='dia'){
+    const r=p.serie.find(x=>x[0]===f);
+    if(r)return r[2]==='L'?{mm:r[1],e:'L'}:{mm:null,e:r[2]};
+    if(inc.includes(f))return {mm:null,e:'I'};
+    return {mm:0,e:'F'};            // día sin fila = no llovió
+  }
+  const ini=f.slice(0,8)+'01';let suma=0,sinl=0;
+  for(const x of p.serie){if(x[0]>=ini&&x[0]<=f){if(x[2]==='L')suma+=x[1];else sinl++}}
+  const ni=inc.filter(x=>x>=ini&&x<=f&&!p.serie.some(y=>y[0]===x)).length;
+  return {mm:Math.round(suma*10)/10,e:'A',sinl:sinl+ni};
+}
+function colorMm(v){if(v.mm==null)return ['#9aa3ad','#fff'];const m=v.mm;
+  if(m<=0)return ['#bcd9f5','#1b2430'];if(m<=5)return ['#6fb1f0','#fff'];if(m<=15)return ['#1f6fd1','#fff'];
+  if(m<=30)return ['#6a3fb5','#fff'];return ['#c2185b','#fff']}
+function txtVal(v){
+  if(v.e==='L')return v.mm===0?'0 mm (sin lluvia)':nf(v.mm)+' mm';
+  if(v.e==='F')return '0 mm (sin fila en el Excel: no llovió)';
+  if(v.e==='S')return 'sin lectura';
+  if(v.e==='D')return 'lectura dudosa (se trata como sin lectura)';
+  if(v.e==='I')return 'sin confirmar (fila con fecha errónea en el Excel)';
+  return nf(v.mm)+' mm'}
+function popupPunto(p,f){
+  const a=valorPunto(p,f,'mes'),d=valorPunto(p,f,'dia');
+  const ult=[...p.serie].reverse().find(x=>x[2]==='L');
+  let h=`<b>${p.nombre}</b><br><span class=meta>${p.finca} · ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}${p.elev?' · '+p.elev+' m':''}</span>`;
+  h+=`<p style="margin:6px 0"><b>${dl(f)}:</b> ${txtVal(d)}<br><b>Acumulado del mes hasta esa fecha:</b> ${nf(a.mm)} mm${a.sinl?` <span class=meta>(sin contar ${a.sinl} día(s) sin lectura o sin confirmar)</span>`:''}</p>`;
+  if(ult)h+=`<p class=meta style="margin:4px 0">Última lectura válida: ${dl(ult[0])} (${nf(ult[1])} mm)</p>`;
+  h+='<table><tr><th>Fecha</th><th>Lluvia</th></tr>';
+  for(let i=0;i<10;i++){const g=sumaDias(f,-i);if(g<D.mapa.desde)break;h+=`<tr><td>${dl(g)}</td><td>${txtVal(valorPunto(p,g,'dia'))}</td></tr>`}
+  return h+'</table>'}
+function renderMapa(){
+  const M=D.mapa,sec=$('mapa');
+  if(!M||!M.puntos||!M.puntos.length){sec.innerHTML='<p class=meta>Sin pluviómetros con coordenadas cargados todavía.</p>';return}
+  if(typeof L==='undefined'){sec.innerHTML='<p class=meta>No se pudo cargar el mapa (sin acceso a la librería de mapas). Los datos siguen en las tablas de detalle.</p>';return}
+  const fi=$('mfecha');fi.min=M.desde;fi.max=M.ultimo_dia;
+  if(!MFECHA||MFECHA>M.ultimo_dia)MFECHA=M.ultimo_dia;
+  fi.value=MFECHA;
+  if(!MAP){
+    const calles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+    const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imágenes © Esri'});
+    MAP=L.map('mapa',{layers:[sat]});L.control.layers({'Satélite':sat,'Calles':calles}).addTo(MAP);
+    CAPA=L.layerGroup().addTo(MAP);
+    $('mprev').onclick=()=>{MFECHA=sumaDias(MFECHA,-1);if(MFECHA<D.mapa.desde)MFECHA=D.mapa.desde;renderMapa()};
+    $('mnext').onclick=()=>{MFECHA=sumaDias(MFECHA,1);if(MFECHA>D.mapa.ultimo_dia)MFECHA=D.mapa.ultimo_dia;renderMapa()};
+    $('mult').onclick=()=>{MFECHA=D.mapa.ultimo_dia;renderMapa()};
+    fi.onchange=()=>{if(fi.value){MFECHA=fi.value;renderMapa()}};
+    $('mmodo').onchange=()=>renderMapa();
+  }
+  const modo=$('mmodo').value;CAPA.clearLayers();const pts=[];
+  Object.entries(M.fincas||{}).forEach(([n,c])=>{L.circleMarker(c,{radius:4,color:'#000',weight:1,fillColor:'#fff',fillOpacity:1}).bindTooltip('Hacienda '+n,{permanent:false}).addTo(CAPA)});
+  M.puntos.forEach(p=>{
+    const v=valorPunto(p,MFECHA,modo),[bg,tc]=colorMm(v),s=v.mm==null?24:Math.min(48,24+Math.sqrt(v.mm)*4.5);
+    const txt=v.mm==null?'–':(v.mm>=10?String(Math.round(v.mm)):v.mm.toFixed(1));
+    const ic=L.divIcon({className:'',iconSize:[s,s],html:`<div class=pm style="width:${s}px;height:${s}px;line-height:${s-4}px;background:${bg};color:${tc}">${txt}</div>`});
+    const mk=L.marker([p.lat,p.lon],{icon:ic,title:p.nombre}).bindTooltip(`${p.nombre}: ${txtVal(v)}`).bindPopup(()=>popupPunto(p,MFECHA),{maxWidth:320});
+    mk.addTo(CAPA);pts.push([p.lat,p.lon]);
+  });
+  if(!MAJUSTADO){MAP.fitBounds(pts,{padding:[30,30],maxZoom:15});MAJUSTADO=true}
+  setTimeout(()=>MAP.invalidateSize(),50);
+  $('mleyenda').innerHTML=`${modo==='dia'?'Lluvia del día':'Acumulado del mes'} · <b>${dl(MFECHA)}</b>`+
+    ['<span class=chip style="background:#bcd9f5"></span>0 mm','<span class=chip style="background:#6fb1f0"></span>≤5','<span class=chip style="background:#1f6fd1"></span>5–15','<span class=chip style="background:#6a3fb5"></span>15–30','<span class=chip style="background:#c2185b"></span>&gt;30','<span class=chip style="background:#9aa3ad"></span>sin lectura / dudosa / sin confirmar'].join(' ')+
+    `<br>Blanco en el Excel = no llovió (0 mm) · «-» = sin lectura · día sin fila = no llovió. Último día cargado: ${dl(M.ultimo_dia)}.`;
+  $('mavisos').innerHTML=(M.avisos||[]).map(a=>`<div class=warn>Fila ${a.fila_excel} del Excel tiene la fecha <b>${a.fecha_en_excel}</b>, que está en el futuro: no se usó y no se corrigió por mi cuenta. ${a.dias_inciertos?'Los días '+a.dias_inciertos.split(';').map(dl).join(', ')+' quedan como «sin confirmar», no como 0 mm. ':''}Corrige esa fecha en Precipitaciones.xlsx y se arregla sola.</div>`).join('');
+}
+async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
 cargar();setInterval(cargar,300000);
 </script></html>
