@@ -13,7 +13,7 @@ Reglas (confirmadas por Santiago):
 import math
 import numpy as np
 import pandas as pd
-from .config import DATOS, FINCAS
+from .config import DATOS, FINCAS, ZONA
 
 ARCHIVO = DATOS / "Precipitaciones.xlsx"
 EXCLUIR = {"DESMOTOLIMA"}                      # tiene registros pero queda fuera de ambas haciendas
@@ -37,11 +37,48 @@ def ubicaciones(ruta=ARCHIVO) -> pd.DataFrame:
     return u.set_index("Nombre nuevo")
 
 
+def _separar_fechas_invalidas(ancho: pd.DataFrame) -> pd.DataFrame:
+    """Una fecha en el futuro (p. ej. año 2626 por un error de digitación) NO se corrige ni se adivina:
+    esa fila se deja fuera y queda anotada en data/pluviometros_calidad.csv para que se corrija en el Excel.
+    Los días sin fila que quedan entre la fila válida anterior y la siguiente ya no se pueden dar por 'sin lluvia'
+    (la fila excluida pudo ser uno de ellos): se marcan como dias_inciertos y salen como SIN DATO, no como 0 mm."""
+    limite = pd.Timestamp.now(tz=ZONA).tz_localize(None).normalize() + pd.Timedelta(days=1)
+    malas = ancho[ancho["FECHA"] > limite]
+    validas = ancho[ancho["FECHA"].notna() & (ancho["FECHA"] <= limite)]
+    con_fila = set(validas["FECHA"])
+    filas = []
+    for i, r in malas.iterrows():
+        ant, sig = validas[validas.index < i]["FECHA"].max(), validas[validas.index > i]["FECHA"].min()
+        if pd.isna(ant) or pd.isna(sig):
+            inc = []
+        else:
+            inc = [f for f in pd.date_range(ant + pd.Timedelta(days=1), sig - pd.Timedelta(days=1)) if f not in con_fila]
+        filas.append({"fila_excel": i + 2, "fecha_en_excel": r["FECHA"].strftime("%Y-%m-%d"),
+                      "dias_inciertos": ";".join(f.strftime("%Y-%m-%d") for f in inc),
+                      "motivo": "fecha en el futuro: fila excluida hasta que se corrija en el Excel"})
+    cal = pd.DataFrame(filas, columns=["fila_excel", "fecha_en_excel", "dias_inciertos", "motivo"])
+    DATOS.mkdir(exist_ok=True)
+    cal.to_csv(DATOS / "pluviometros_calidad.csv", index=False)
+    if len(cal):
+        print(f"[pluviometros] AVISO: {len(cal)} fila(s) con fecha futura excluida(s): {cal.fecha_en_excel.tolist()}; "
+              f"días inciertos: {sorted(set(';'.join(cal.dias_inciertos.fillna('')).split(';')) - {''})}")
+    return validas.copy()
+
+
+def dias_inciertos() -> set:
+    ruta = DATOS / "pluviometros_calidad.csv"
+    if not ruta.exists() or ruta.stat().st_size < 5:
+        return set()
+    c = pd.read_csv(ruta)
+    return {pd.Timestamp(x) for x in ";".join(c["dias_inciertos"].fillna("")).split(";") if x}
+
+
 def leer(ruta=ARCHIVO) -> pd.DataFrame:
     """Tabla larga: fecha, pluviometro, finca, estado (LECTURA / SIN_LECTURA / DUDOSA), mm."""
     ub = ubicaciones(ruta)
     ancho = pd.read_excel(ruta, sheet_name="Precipitacion")
-    ancho["FECHA"] = pd.to_datetime(ancho["FECHA"])
+    ancho["FECHA"] = pd.to_datetime(ancho["FECHA"], errors="coerce")
+    ancho = _separar_fechas_invalidas(ancho)
     cols = [c for c in ancho.columns[4:] if c not in EXCLUIR and ALIAS.get(c, c) in ub.index]
     filas = []
     for c in cols:
@@ -82,12 +119,15 @@ def lluvia_finca_diaria(d: pd.DataFrame) -> pd.DataFrame:
     sin lectura/dudoso = sin dato (vacío, NO 0)."""
     dias = pd.date_range(d.fecha.min(), d.fecha.max(), freq="D")
     con_fila = set(d.fecha)
+    inciertos = dias_inciertos()
     ok = d[d.estado == "LECTURA"]
     res = []
     for finca in FINCAS:
         m = ok[ok.finca == finca].groupby("fecha").mm.agg(["mean", "count"])
         for f in dias:
-            if f not in con_fila:
+            if f not in con_fila and f in inciertos:
+                res.append((f, finca, np.nan, 0, "SIN_DATO"))   # pudo ser la fila con fecha errónea: no se asume 0
+            elif f not in con_fila:
                 res.append((f, finca, 0.0, 0, "SIN_FILA=0"))
             elif f in m.index:
                 res.append((f, finca, round(m.loc[f, "mean"], 1), int(m.loc[f, "count"]), "OK"))
