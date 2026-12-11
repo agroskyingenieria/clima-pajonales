@@ -292,7 +292,11 @@ def construir():
     datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     datos["calibracion"] = calibracion()
     datos["verificacion"] = verificacion()
-    datos["mapa"] = _mapa.construir()
+    try:
+        datos["mapa"] = _mapa.construir()
+    except Exception as e:  # el mapa nunca debe impedir que el resto del panel se publique
+        print(f"[dashboard] mapa omitido: {type(e).__name__}: {str(e)[:200]}")
+        datos["mapa"] = None
     (DOCS / "datos.json").write_text(json.dumps(datos, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     (DOCS / "index.html").write_text(HTML, encoding="utf-8")
     print("[dashboard] docs/index.html y docs/datos.json generados")
