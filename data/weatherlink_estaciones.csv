@@ -1,1 +1,2 @@
-
+llave,station_id,nombre,latitud,longitud,ciudad,activa
+principal,201705,PAJONALES_CONSOLE1,4.8742113,-74.80923,,True
