@@ -1,2 +1,3 @@
 finca,lead_dias,n_dias,obs_media_mm,mae_ensemble_mm,sesgo_ensemble_mm,mae_metno_mm,brier_ge1mm
-Pajonales,1,1,0.2,7.55,7.55,3.5,0.814
+Pajonales,1,2,4.0,4.58,2.97,5.25,0.409
+Pajonales,2,1,7.8,0.94,-0.94,6.6,0.004
