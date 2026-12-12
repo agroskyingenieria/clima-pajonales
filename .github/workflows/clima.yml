@@ -20,6 +20,8 @@ jobs:
           WEATHERLINK_SECRET: ${{ secrets.WEATHERLINK_SECRET || secrets.SECRETO_API }}
           WEATHERLINK_KEY_SISTEMAS: ${{ secrets.WEATHERLINK_KEY_SISTEMAS }}
           WEATHERLINK_SECRET_SISTEMAS: ${{ secrets.WEATHERLINK_SECRET_SISTEMAS }}
+          WEATHERLINK_KEY_PAJONALES: ${{ secrets.WEATHERLINK_KEY_PAJONALES }}
+          WEATHERLINK_SECRET_PAJONALES: ${{ secrets.WEATHERLINK_SECRET_PAJONALES }}
           GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
           CLIMA_CONTACTO: ${{ secrets.CLIMA_CONTACTO }}
       - name: Guardar datos y panel
