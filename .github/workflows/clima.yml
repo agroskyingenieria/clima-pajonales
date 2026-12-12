@@ -16,8 +16,8 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python run.py todo
         env:
-          WEATHERLINK_KEY: ${{ secrets.WEATHERLINK_KEY }}
-          WEATHERLINK_SECRET: ${{ secrets.WEATHERLINK_SECRET }}
+          WEATHERLINK_KEY: ${{ secrets.WEATHERLINK_KEY || secrets.CLAVE_API_V2 }}
+          WEATHERLINK_SECRET: ${{ secrets.WEATHERLINK_SECRET || secrets.SECRETO_API }}
           WEATHERLINK_KEY_SISTEMAS: ${{ secrets.WEATHERLINK_KEY_SISTEMAS }}
           WEATHERLINK_SECRET_SISTEMAS: ${{ secrets.WEATHERLINK_SECRET_SISTEMAS }}
           GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
