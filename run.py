@@ -1,6 +1,7 @@
 """Uso:  python run.py pluviometros | climatologia | calibracion | pronostico | drive | sincronizar | davis | wl_estaciones | ideam | estaciones | verificacion | panel | dashboard | todo"""
 import sys
 import traceback
+import pandas as pd
 from clima import drive, mapa, ensemble, metno, weatherlink, ideam, panel, dashboard, calibracion, climatologia, pluviometros, verificacion, estaciones
 from clima.almacen import agregar
 from clima.config import DATOS
@@ -17,9 +18,10 @@ def t_davis():
 
 
 def t_wl_estaciones():
-    d = weatherlink.listar_estaciones()
-    if not d.empty:
-        d.to_csv(DATOS / "weatherlink_estaciones.csv", index=False)
+    d, estado = weatherlink.listar_estaciones()
+    d.to_csv(DATOS / "weatherlink_estaciones.csv", index=False)   # siempre: refleja las llaves de HOY
+    estado.insert(0, "revisado_utc", pd.Timestamp.now("UTC").strftime("%Y-%m-%dT%H:%MZ"))
+    estado.to_csv(DATOS / "weatherlink_estado.csv", index=False)
 
 
 def t_sincronizar():
