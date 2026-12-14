@@ -14,19 +14,30 @@ def t_pronostico():
 
 
 def t_davis():
-    """La estación principal (El Triunfo) sigue en davis_actual; cada estación adicional de la cuenta va en davis_<id>."""
+    """La estación principal (El Triunfo) sigue en davis_actual; cada estación adicional de la cuenta va en davis_<id>.
+    Deja data/davis_estado.csv con el resultado por estación (sin llaves) para saber por qué falla una."""
     from clima.config import WL_STATION_ID
+    est = []
     agregar("davis_actual", weatherlink.correr(), ["ts_utc", "estacion", "lsid", "campo"])
+    est.append({"estacion": str(WL_STATION_ID), "resultado": "ok", "detalle": ""})
     try:
         otras = [i for i, _ in weatherlink.ids_estaciones() if i != str(WL_STATION_ID)]
     except Exception as e:  # noqa: BLE001
         print(f"[davis] no se pudo listar estaciones: {str(e)[:150]}")
+        est.append({"estacion": "lista", "resultado": "error", "detalle": str(e)[:160]})
         otras = []
     for i in otras:
         try:
-            agregar(f"davis_{i}", weatherlink.correr(i), ["ts_utc", "estacion", "lsid", "campo"])
+            df = weatherlink.correr(i)
+            if df.empty:
+                est.append({"estacion": i, "resultado": "sin_datos", "detalle": "la API no devolvió sensores"})
+                continue
+            agregar(f"davis_{i}", df, ["ts_utc", "estacion", "lsid", "campo"])
+            est.append({"estacion": i, "resultado": "ok", "detalle": ""})
         except Exception as e:  # noqa: BLE001
             print(f"[davis] estación {i}: {str(e)[:150]}")
+            est.append({"estacion": i, "resultado": "error", "detalle": str(e)[:160]})
+    pd.DataFrame(est).assign(revisado_utc=pd.Timestamp.now("UTC").strftime("%Y-%m-%dT%H:%MZ")).to_csv(DATOS / "davis_estado.csv", index=False)
 
 
 def t_wl_estaciones():
