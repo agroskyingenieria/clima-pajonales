@@ -362,6 +362,7 @@ HTML = r'''<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport 
 header{background:var(--nv);color:#fff;padding:14px 16px;text-align:center;position:sticky;top:0;z-index:2000}
 header h1{margin:0;font:700 18px 'Merriweather',serif}header small{display:block;opacity:.8;margin-top:2px;font-size:13px}
 main{max-width:1100px;margin:0 auto;padding:0 0 24px}
+@media(min-width:1300px){main{max-width:1500px}}
 .tabs{display:flex;gap:8px;margin:12px 12px 0}.tabs button{flex:1;padding:11px;border:0;background:var(--nv2);color:#cfe3f1;border-radius:22px;font:600 15px 'Open Sans',sans-serif;cursor:pointer}
 .tabs button.on{background:#fff;color:var(--nv);box-shadow:0 1px 4px #0003}
 #hero{margin:12px 0 0;border-radius:0;background:linear-gradient(135deg,#5d92c9 0%,#9fb4c7 55%,#d8c3a4 100%);color:#fff;padding:18px 18px 14px}
@@ -390,7 +391,8 @@ section.dk table{color:#1b2c3d;background:#fff}
 table{border-collapse:collapse;width:100%;margin-top:8px}td,th{border:0;border-bottom:1px solid var(--bd);padding:6px 6px;text-align:center;font-size:13px}th{background:#e3edf5;color:var(--nv);font-weight:600}
 section table{display:block;overflow-x:auto;white-space:nowrap}
 svg{width:100%;height:auto;display:block}.cols{display:block}
-@media(min-width:900px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.cols>section{margin:14px 0}}
+@media(min-width:900px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.cols>section{margin:14px 0}}
+@media(min-width:900px){.cols3{grid-template-columns:repeat(3,minmax(0,1fr))}.cols3 table{font-size:12.5px}.cols3 th,.cols3 td{padding:6px 4px;white-space:normal}}
 .legend{font-size:12px;color:var(--gr)}
 /* panel de lluvia estilo app */
 .rain{background:var(--nv);color:#fff;margin:10px 12px 12px;border-radius:4px}
@@ -418,7 +420,7 @@ p.meta{margin:8px 12px}
 <div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea: probabilidad de ≥1 mm. Probabilidad = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
 <div id=pron></div></section>
 <section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora class=rains></div></section>
-<div class=cols>
+<div class="cols cols3">
 <section class=dk><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
 <section><h2>Estado de las estaciones</h2><div id=est></div></section>
 <section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
