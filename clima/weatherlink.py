@@ -8,11 +8,12 @@ from .config import WL_BASE, WL_STATION_ID
 from .http import pedir
 
 
-def correr() -> pd.DataFrame:
+def correr(station_id=None) -> pd.DataFrame:
+    station_id = str(station_id or WL_STATION_ID)
     key, sec = os.environ.get("WEATHERLINK_KEY"), os.environ.get("WEATHERLINK_SECRET")
     if not key or not sec:
         raise RuntimeError("Faltan WEATHERLINK_KEY / WEATHERLINK_SECRET en el entorno.")
-    r = pedir(f"{WL_BASE}/current/{WL_STATION_ID}", params={"api-key": key.strip()},
+    r = pedir(f"{WL_BASE}/current/{station_id}", params={"api-key": key.strip()},
               headers={"X-Api-Secret": sec.strip()}).json()
     ts = datetime.fromtimestamp(r.get("generated_at", 0), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     filas = []
@@ -20,7 +21,7 @@ def correr() -> pd.DataFrame:
         for d in s.get("data", []):
             for campo, valor in d.items():
                 if isinstance(valor, (int, float)) and not isinstance(valor, bool):
-                    filas.append({"ts_utc": ts, "estacion": WL_STATION_ID, "lsid": s.get("lsid"),
+                    filas.append({"ts_utc": ts, "estacion": station_id, "lsid": s.get("lsid"),
                                   "sensor_type": s.get("sensor_type"),
                                   "estructura": s.get("data_structure_type"),
                                   "campo": campo, "valor": valor})
@@ -30,6 +31,15 @@ def correr() -> pd.DataFrame:
 PARES = (("principal", "WEATHERLINK_KEY", "WEATHERLINK_SECRET"),
          ("sistemas", "WEATHERLINK_KEY_SISTEMAS", "WEATHERLINK_SECRET_SISTEMAS"),
          ("pajonales", "WEATHERLINK_KEY_PAJONALES", "WEATHERLINK_SECRET_PAJONALES"))
+
+
+def ids_estaciones():
+    """IDs (id, nombre) de las estaciones activas que ve la llave principal."""
+    key, sec = os.environ.get("WEATHERLINK_KEY", "").strip(), os.environ.get("WEATHERLINK_SECRET", "").strip()
+    if not key or not sec:
+        return []
+    r = pedir(f"{WL_BASE}/stations", params={"api-key": key}, headers={"X-Api-Secret": sec}, intentos=1).json()
+    return [(str(s["station_id"]), s.get("station_name") or "") for s in r.get("stations", []) if s.get("active", True)]
 
 
 def listar_estaciones():

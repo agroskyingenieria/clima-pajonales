@@ -2,6 +2,7 @@
 y se refresca sola cada 5 min). No inventa datos: lo que falta se muestra como «sin dato»."""
 import json
 import math
+from pathlib import Path
 from datetime import datetime, timedelta
 import pandas as pd
 from .config import DATOS, DOCS, FINCAS, ESTACION_FINCA, ZONA
@@ -109,6 +110,33 @@ def davis():
             "viento_ms": None if g("wind_speed_last") is None else round(g("wind_speed_last") * 0.44704, 1),
             "viento10_ms": None if g("wind_speed_avg_last_10_min") is None else round(g("wind_speed_avg_last_10_min") * 0.44704, 1),
             "dir_deg": g("wind_dir_last"), "lluvia_hoy_mm": g("rainfall_day_mm"), "lluvia_mes_mm": g("rainfall_month_mm")}
+
+
+def lluvia_ahora():
+    """Estado de lluvia de cada estación Davis de la cuenta: davis_actual (El Triunfo) y davis_<id> (las demás)."""
+    import glob
+    from .config import DATOS, WL_STATION_ID
+    nombres = {str(WL_STATION_ID): "El Triunfo"}
+    arch = [("davis_actual", None)] + [(Path(f).stem, Path(f).stem.split("_")[1]) for f in sorted(glob.glob(str(DATOS / "davis_[0-9]*.csv")))]
+    out = []
+    for nom, eid in arch:
+        d = _leer(nom)
+        if d.empty:
+            continue
+        ult = d[d.ts_utc == d.ts_utc.max()]
+        v = dict(zip(ult.campo, ult.valor))
+        est = str(ult.estacion.iloc[0])
+        ts = ult[ult.campo == "ts"].valor.max() if (ult.campo == "ts").any() else None
+        obs = pd.to_datetime(ts, unit="s", utc=True).tz_convert(ZONA) if ts is not None and not pd.isna(ts) else None
+        edad = int((_ahora() - obs).total_seconds() // 60) if obs is not None else None
+        g = lambda k: _num(v.get(k))
+        tasa, m15, m60 = g("rain_rate_last_mm"), g("rainfall_last_15_min_mm"), g("rainfall_last_60_min_mm")
+        out.append({"estacion": est, "nombre": nombres.get(est, "Hacienda Pajonales"),
+                    "obs_local": obs.strftime("%Y-%m-%d %H:%M") if obs is not None else None, "edad_min": edad,
+                    "al_dia": edad is not None and edad <= 120,
+                    "llueve": bool((tasa or 0) > 0 or (m15 or 0) > 0), "tasa_mm_h": tasa, "mm_15min": m15, "mm_60min": m60,
+                    "mm_hoy": g("rainfall_day_mm"), "mm_24h": g("rainfall_last_24_hr_mm")})
+    return out
 
 
 def davis_serie(horas=72):
@@ -287,7 +315,7 @@ def construir():
     hoy = ahora.date()
     datos = {"generado_local": ahora.strftime("%Y-%m-%d %H:%M"), "zona": ZONA,
              "fincas": list(FINCAS), "pronostico": pronostico(hoy), "lluvia_mes": lluvia_mes(hoy),
-             "davis": (dv := davis()), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
+             "davis": (dv := davis()), "lluvia_ahora": lluvia_ahora(), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
              "ref_pluviometros": referencia_pluviometros(hoy)}
     datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     datos["calibracion"] = calibracion()
@@ -340,6 +368,7 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <div class=cols>
 <section><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
 <section><h2>Estado de las estaciones</h2><div id=est></div></section>
+<section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora></div></section>
 <section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
 </div>
 <section><h2>Mapa de pluviómetros</h2>
@@ -428,7 +457,10 @@ function render(){
   // estado de las estaciones
   const dur=m=>m==null?'':m<90?Math.round(m)+' min':m<2880?nf(m/60,1)+' h':nf(m/1440,1)+' días';
   $('est').innerHTML='<table><tr><th>Estación</th><th>Finca</th><th>Fuente</th><th>Última conexión (hora Colombia)</th><th>Hace</th><th>Estado</th></tr>'+(D.estaciones||[]).map(e=>{const b=e.estado==='ok'?['#2b8a3e','Conectada']:e.estado==='sin_reportar'?['#c92a2a','Sin reportar']:['#868e96','Sin acceso por API'];
-    return `<tr><td>${e.nombre}</td><td>${e.finca}</td><td>${e.fuente}</td><td>${e.ultima||'–'}</td><td>${dur(e.edad_min)}</td><td><b style="color:${b[0]}">● ${b[1]}</b></td></tr>`}).join('')+'</table><p class=meta>Davis: se considera sin reportar pasadas 2 h. IDEAM publica con cerca de un día de retraso, por eso su límite es 36 h. Pajonales_new se ve en WeatherLink pero aún no se lee desde aquí.</p>';
+    return `<tr><td>${e.nombre}</td><td>${e.finca}</td><td>${e.fuente}</td><td>${e.ultima||'–'}</td><td>${dur(e.edad_min)}</td><td><b style="color:${b[0]}">● ${b[1]}</b></td></tr>`}).join('')+'</table><p class=meta>Davis: se considera sin reportar pasadas 2 h. IDEAM publica con cerca de un día de retraso, por eso su límite es 36 h. </p>';
+  // ¿llueve ahora?
+  $('llahora').innerHTML=(D.lluvia_ahora||[]).length?'<div class=kpis>'+D.lluvia_ahora.map(e=>{const c=!e.al_dia?'#868e96':e.llueve?'#1971c2':'#2b8a3e',t=!e.al_dia?'SIN REPORTAR':e.llueve?'LLOVIENDO':'NO LLUEVE';
+    return `<div class=kpi style="border-left:6px solid ${c}"><b style="color:${c}">● ${t}</b><span>${e.nombre} (${e.estacion})</span><span>Ahora: ${nf(e.tasa_mm_h)} mm/h · 15 min: ${nf(e.mm_15min)} mm · 60 min: ${nf(e.mm_60min)} mm</span><span>Hoy: ${nf(e.mm_hoy)} mm · 24 h: ${nf(e.mm_24h)} mm</span><span class=meta>Lectura ${e.obs_local||'–'}</span></div>`}).join('')+'</div><p class=meta>Se actualiza cada hora con la última lectura de la consola; si una estación pasa 2 h sin reportar se marca en gris.</p>':'<p>Sin lecturas de estación todavía.</p>';
   // ahora
   let a='';const dv=D.davis,id=D.ideam.serie;
   if(F==='El Triunfo'&&dv){a=(dv.al_dia?'':`<div class=warn>Davis sin reportar desde ${dv.obs_local} (hace ${Math.round((dv.edad_min||0)/60)} h). Se muestra la última lectura.</div>`)+
