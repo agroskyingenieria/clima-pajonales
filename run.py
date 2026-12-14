@@ -14,7 +14,19 @@ def t_pronostico():
 
 
 def t_davis():
+    """La estación principal (El Triunfo) sigue en davis_actual; cada estación adicional de la cuenta va en davis_<id>."""
+    from clima.config import WL_STATION_ID
     agregar("davis_actual", weatherlink.correr(), ["ts_utc", "estacion", "lsid", "campo"])
+    try:
+        otras = [i for i, _ in weatherlink.ids_estaciones() if i != str(WL_STATION_ID)]
+    except Exception as e:  # noqa: BLE001
+        print(f"[davis] no se pudo listar estaciones: {str(e)[:150]}")
+        otras = []
+    for i in otras:
+        try:
+            agregar(f"davis_{i}", weatherlink.correr(i), ["ts_utc", "estacion", "lsid", "campo"])
+        except Exception as e:  # noqa: BLE001
+            print(f"[davis] estación {i}: {str(e)[:150]}")
 
 
 def t_wl_estaciones():
