@@ -334,39 +334,70 @@ HTML = r'''<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport 
 <title>Clima Pajonales</title>
 <link rel=stylesheet href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel=preconnect href="https://fonts.googleapis.com"><link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Oswald:wght@500;600&family=Open+Sans:wght@400;600;700&display=swap">
 <style>
-:root{--az:#1f6fd1;--az2:#8fc6ff;--gr:#666;--bd:#d9dee5}
-*{box-sizing:border-box}body{font:15px system-ui,sans-serif;margin:0;background:#f4f6f9;color:#1b2430}
-header{background:#1f4e78;color:#fff;padding:12px 16px}header h1{margin:0;font-size:20px}header small{opacity:.85}
-main{max-width:1100px;margin:0 auto;padding:12px}
-.tabs{display:flex;gap:8px;margin:8px 0}.tabs button{flex:1;padding:10px;border:1px solid var(--bd);background:#fff;border-radius:8px;font-size:15px;cursor:pointer}
-.tabs button.on{background:var(--az);color:#fff;border-color:var(--az)}
-section{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:12px;margin:12px 0}
-h2{font-size:17px;margin:0 0 6px}.meta{color:var(--gr);font-size:13px}
-.kpis{display:flex;flex-wrap:wrap;gap:10px}.kpi{flex:1 1 140px;border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
-.kpi b{display:block;font-size:24px}.kpi span{color:var(--gr);font-size:12px}
-.warn{background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:6px 10px;margin:6px 0;font-size:13px}
-table{border-collapse:collapse;width:100%;margin-top:8px}td,th{border:1px solid var(--bd);padding:4px 6px;text-align:center;font-size:13px}th{background:#eef2f7}
-svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:700px){.cols{grid-template-columns:1fr}}
+:root{--nv:#1b2c3d;--nv2:#244057;--tl:#14587a;--tl2:#1d6a8f;--cl:#d9eefb;--az:#1f6fd1;--gr:#5d6b7a;--bd:#d5dde6;--ac:#7ed1f2}
+*{box-sizing:border-box}body{font:15px 'Open Sans',system-ui,sans-serif;margin:0;background:#e9eff5;color:#1b2c3d}
+.num{font-family:'Oswald','Arial Narrow',sans-serif;font-weight:500;letter-spacing:.2px}
+header{background:var(--nv);color:#fff;padding:14px 16px;text-align:center;position:sticky;top:0;z-index:2000}
+header h1{margin:0;font:700 18px 'Merriweather',serif}header small{display:block;opacity:.8;margin-top:2px;font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:0 0 24px}
+.tabs{display:flex;gap:8px;margin:12px 12px 0}.tabs button{flex:1;padding:11px;border:0;background:var(--nv2);color:#cfe3f1;border-radius:22px;font:600 15px 'Open Sans',sans-serif;cursor:pointer}
+.tabs button.on{background:#fff;color:var(--nv);box-shadow:0 1px 4px #0003}
+#hero{margin:12px 0 0;border-radius:0;background:linear-gradient(135deg,#5d92c9 0%,#9fb4c7 55%,#d8c3a4 100%);color:#fff;padding:18px 18px 14px}
+#hero .t{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end}
+#hero .big{font:500 84px/1 'Oswald',sans-serif}#hero .big small{font-size:38px;vertical-align:top}
+#hero .mm{text-align:right;font-size:14px;line-height:1.5}#hero .mm b{font:600 15px 'Open Sans',sans-serif}
+#hero .sub{margin-top:6px;font-size:13px;opacity:.95}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:0;background:linear-gradient(180deg,#8fa5ba,#cdbba3);color:#fff;padding:14px 8px}
+.tiles>div{padding:6px 12px;border-left:1px solid #fff8}.tiles>div:first-child{border-left:0}
+.tiles .k{display:flex;align-items:center;gap:8px;margin:7px 0}.tiles .k i{width:26px;text-align:center;font-style:normal;font-size:20px}
+.tiles .k span{font-size:12px;opacity:.95;display:block}.tiles .k b{font:600 17px 'Open Sans',sans-serif}
+section{background:#fff;border:0;border-radius:0;padding:0;margin:14px 0;box-shadow:0 1px 3px #0002}
+section>h2{background:var(--nv);color:#fff;font:700 15px 'Merriweather',serif;text-align:center;margin:0;padding:13px 14px}
+section>div,section>p,section>table{margin-left:12px;margin-right:12px}section>div:first-of-type{margin-top:10px}section>*:last-child{margin-bottom:12px}
+section.dk{background:var(--tl);color:#fff}section.dk .meta,section.dk .legend{color:#cfe6f2}
+section.dk svg line{stroke:#ffffff30}section.dk svg text{fill:#dff1fa}section.dk svg rect{fill:#e7f6fd}
+section.dk svg line[stroke="#1b2430"]{stroke:var(--ac)}
+section.dk svg polyline{fill:none;stroke:#fff}section.dk svg polyline[stroke="#e8590c"]{stroke:#ffb36b}
+section.dk svg circle{fill:#fff}section.dk svg circle[fill="#e8590c"]{fill:#ffb36b}
+section.dk .kpi{color:#1b2c3d}
+section.dk table{color:#1b2c3d;background:#fff}
+.meta{color:var(--gr);font-size:13px}
+.kpis{display:flex;flex-wrap:wrap;gap:10px}.kpi{flex:1 1 140px;border:0;border-radius:6px;padding:10px 12px;background:var(--cl)}
+.kpi b{display:block;font:500 28px 'Oswald',sans-serif}.kpi span{color:var(--gr);font-size:12px;display:block}
+.warn{background:#fff3cd;border:1px solid #ffe08a;border-radius:6px;padding:6px 10px;margin:6px 0;font-size:13px}
+table{border-collapse:collapse;width:100%;margin-top:8px}td,th{border:0;border-bottom:1px solid var(--bd);padding:6px 6px;text-align:center;font-size:13px}th{background:#e3edf5;color:var(--nv);font-weight:600}
+section table{display:block;overflow-x:auto;white-space:nowrap}
+svg{width:100%;height:auto;display:block}.cols{display:block}
+@media(min-width:900px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.cols>section{margin:14px 0}}
 .legend{font-size:12px;color:var(--gr)}
-#mapa{height:540px;border:1px solid var(--bd);border-radius:8px;margin-top:8px}
+/* panel de lluvia estilo app */
+.rain{background:var(--nv);color:#fff;margin:10px 12px 12px;border-radius:4px}
+.rain .hd{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #ffffff30;font:700 14px 'Merriweather',serif}
+.pill{font:700 12px 'Open Sans',sans-serif;padding:3px 10px;border-radius:12px;color:#fff}
+.rain .r{display:flex;justify-content:space-between;align-items:baseline;padding:11px 14px;border-bottom:1px solid #ffffff40;text-transform:uppercase;font-size:13px;letter-spacing:.3px}
+.rain .r b{font:500 26px 'Oswald',sans-serif;text-transform:none}.rain .r b small{font-size:14px;margin-left:3px}
+.rain .ft{padding:9px 14px;font-size:12px;opacity:.85}
+#mapa{height:540px;border-radius:4px;margin-top:8px}
 .mctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
-.mctl button,.mctl input,.mctl select{padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:#fff;font-size:14px}
+.mctl button,.mctl input,.mctl select{padding:8px 11px;border:1px solid var(--bd);border-radius:18px;background:#fff;font:14px 'Open Sans',sans-serif}
 .mctl button{cursor:pointer}
 .pm{border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px #0008;text-align:center;font-weight:700;font-size:12px}
 .chip{display:inline-block;width:12px;height:12px;border-radius:50%;margin:0 3px 0 10px;vertical-align:-1px;border:1px solid #fff;box-shadow:0 0 2px #0007}
-.leaflet-popup-content{font:13px system-ui,sans-serif;max-height:300px;overflow:auto}
+.leaflet-popup-content{font:13px 'Open Sans',system-ui,sans-serif;max-height:300px;overflow:auto}
 .leaflet-popup-content table{margin:4px 0}
+p.meta{margin:8px 12px}
 </style>
 <header><h1>Clima Pajonales</h1><small id=gen>Cargando…</small></header>
 <main>
 <div class=tabs id=tabs></div>
-<section><h2>Pronóstico de lluvia – próximos 7 días</h2>
+<div id=herow></div>
+<section class=dk><h2>Pronóstico de lluvia – próximos 7 días</h2>
 <div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea: probabilidad de ≥1 mm. Probabilidad = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
 <div id=pron></div></section>
 <div class=cols>
-<section><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
+<section class=dk><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
 <section><h2>Estado de las estaciones</h2><div id=est></div></section>
 <section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora></div></section>
 <section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
@@ -378,8 +409,8 @@ svg{width:100%;height:auto;display:block}.cols{display:grid;grid-template-column
 <button id=mult>Último día cargado</button></div>
 <div id=mavisos></div><div id=mapa></div><div class=legend id=mleyenda></div></section>
 <div class=cols>
-<section><h2>Temperatura (°C)</h2><div id=gtemp></div></section>
-<section><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
+<section class=dk><h2>Temperatura (°C)</h2><div id=gtemp></div></section>
+<section class=dk><h2>Velocidad del viento (m/s)</h2><div id=gviento></div></section>
 </div>
 <section><h2>¿Qué tan normal es este mes?</h2><div id=ctx></div></section>
 <section><h2>¿Acertó el pronóstico? (contra estaciones automáticas)</h2><div id=ver></div></section>
@@ -458,9 +489,19 @@ function render(){
   const dur=m=>m==null?'':m<90?Math.round(m)+' min':m<2880?nf(m/60,1)+' h':nf(m/1440,1)+' días';
   $('est').innerHTML='<table><tr><th>Estación</th><th>Finca</th><th>Fuente</th><th>Última conexión (hora Colombia)</th><th>Hace</th><th>Estado</th></tr>'+(D.estaciones||[]).map(e=>{const b=e.estado==='ok'?['#2b8a3e','Conectada']:e.estado==='sin_reportar'?['#c92a2a','Sin reportar']:['#868e96','Sin acceso por API'];
     return `<tr><td>${e.nombre}</td><td>${e.finca}</td><td>${e.fuente}</td><td>${e.ultima||'–'}</td><td>${dur(e.edad_min)}</td><td><b style="color:${b[0]}">● ${b[1]}</b></td></tr>`}).join('')+'</table><p class=meta>Davis: se considera sin reportar pasadas 2 h. IDEAM publica con cerca de un día de retraso, por eso su límite es 36 h. </p>';
-  // ¿llueve ahora?
-  $('llahora').innerHTML=(D.lluvia_ahora||[]).length?'<div class=kpis>'+D.lluvia_ahora.map(e=>{const c=!e.al_dia?'#868e96':e.llueve?'#1971c2':'#2b8a3e',t=!e.al_dia?'SIN REPORTAR':e.llueve?'LLOVIENDO':'NO LLUEVE';
-    return `<div class=kpi style="border-left:6px solid ${c}"><b style="color:${c}">● ${t}</b><span>${e.nombre} (${e.estacion})</span><span>Ahora: ${nf(e.tasa_mm_h)} mm/h · 15 min: ${nf(e.mm_15min)} mm · 60 min: ${nf(e.mm_60min)} mm</span><span>Hoy: ${nf(e.mm_hoy)} mm · 24 h: ${nf(e.mm_24h)} mm</span><span class=meta>Lectura ${e.obs_local||'–'}</span></div>`}).join('')+'</div><p class=meta>Se actualiza cada hora con la última lectura de la consola; si una estación pasa 2 h sin reportar se marca en gris.</p>':'<p>Sin lecturas de estación todavía.</p>';
+  // ¿llueve ahora? (panel estilo app WeatherLink)
+  $('llahora').innerHTML=(D.lluvia_ahora||[]).length?D.lluvia_ahora.map(e=>{const c=!e.al_dia?'#868e96':e.llueve?'#2f9be8':'#2b9a4b',t=!e.al_dia?'SIN REPORTAR':e.llueve?'LLOVIENDO':'NO LLUEVE';
+    const r=(n,v,u)=>`<div class=r><span>${n}</span><b>${nf(v)}<small>${u}</small></b></div>`;
+    return `<div class=rain><div class=hd><span>${e.nombre} · ${e.estacion}</span><span class=pill style="background:${c}">● ${t}</span></div>${r('Tasa actual',e.tasa_mm_h,'mm/h')}${r('Últimos 15 min',e.mm_15min,'mm')}${r('Última hora',e.mm_60min,'mm')}${r('Día actual',e.mm_hoy,'mm')}${r('24 horas',e.mm_24h,'mm')}<div class=ft>Lectura ${e.obs_local||'–'} (hora Colombia). Se actualiza cada hora; sin reporte por más de 2 h se marca en gris.</div></div>`}).join(''):'<p class=meta>Sin lecturas de estación todavía.</p>';
+  // cabecera tipo app (temperatura grande + tarjetas)
+  const card=(ic,n,v)=>`<div class=k><i>${ic}</i><div><span>${n}</span><b>${v}</b></div></div>`;
+  const cardinal=g=>g==null?'':['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'][Math.round(g/22.5)%16];
+  let hero='';
+  if(F==='El Triunfo'&&D.davis){const v=D.davis,hoy=(D.generado_local||'').slice(0,10),sh=(D.davis_serie||[]).filter(x=>x.t.slice(0,10)===hoy&&x.temp_c!=null),tx=sh.length?Math.max(...sh.map(x=>x.temp_c)):null,tn=sh.length?Math.min(...sh.map(x=>x.temp_c)):null;
+    hero=`<div id=hero><div class=t><div><div class=big>${nf(v.temp_c)}<small>°C</small></div><div class=sub>Davis PAJONALES_CONSOLE1 · lectura ${v.obs_local||'–'}${v.al_dia?'':' · <b>sin reportar</b>'}</div></div><div class=mm>Hoy Máx/Mín<br><b>Máx: ${nf(tx)} °C</b><br><b>Mín: ${nf(tn)} °C</b></div></div></div><div class=tiles><div>${card('💧','Humedad',nf(v.hum,0)+' %')}${card('🌧','Lluvia hoy',nf(v.lluvia_hoy_mm)+' mm')}</div><div>${card('💨','Viento '+cardinal(v.dir_deg),nf(v.viento_ms)+' m/s')}${card('🧭','Dirección',nf(v.dir_deg,0)+'°')}</div><div>${card('📅','Lluvia del mes',nf(v.lluvia_mes_mm)+' mm')}${card('💨','Viento 10 min',nf(v.viento10_ms)+' m/s')}</div></div>`}
+  else if(F==='Pajonales'&&D.ideam.serie.length){const u=D.ideam.serie[D.ideam.serie.length-1];
+    hero=`<div id=hero><div class=t><div><div class=big>${nf(u.temp_c)}<small>°C</small></div><div class=sub>IDEAM Hacienda Pajonales · dato horario ${(u.t||'').replace('T',' ')}</div></div></div></div><div class=tiles><div>${card('💨','Viento '+cardinal(u.dir_deg),nf(u.viento_ms)+' m/s')}</div><div>${card('🧭','Dirección',nf(u.dir_deg,0)+'°')}</div><div>${card('🌧','Lluvia del mes',nf(((D.lluvia_mes||{})[F]||{}).total_mm)+' mm')}</div></div>`}
+  $('herow').innerHTML=hero;
   // ahora
   let a='';const dv=D.davis,id=D.ideam.serie;
   if(F==='El Triunfo'&&dv){a=(dv.al_dia?'':`<div class=warn>Davis sin reportar desde ${dv.obs_local} (hace ${Math.round((dv.edad_min||0)/60)} h). Se muestra la última lectura.</div>`)+
