@@ -113,29 +113,49 @@ def davis():
 
 
 def lluvia_ahora():
-    """Estado de lluvia de cada estación Davis de la cuenta: davis_actual (El Triunfo) y davis_<id> (las demás)."""
+    """Estado de lluvia de cada estación Davis de la cuenta: davis_actual (El Triunfo) y davis_<id> (las demás).
+    Una estación sin lecturas hace más de 30 días se considera abandonada y no se muestra; una que la API lista
+    pero no entrega datos se muestra como «sin datos» (no se inventa nada)."""
     import glob
     from .config import DATOS, WL_STATION_ID
-    nombres = {str(WL_STATION_ID): "El Triunfo"}
+    nom = {}
+    try:
+        for r in pd.read_csv(DATOS / "weatherlink_estaciones.csv").itertuples():
+            nom[str(r.station_id)] = str(r.nombre)
+    except Exception:  # noqa: BLE001
+        pass
+    nom[str(WL_STATION_ID)] = "El Triunfo (" + nom.get(str(WL_STATION_ID), "PAJONALES_CONSOLE1") + ")"
     arch = [("davis_actual", None)] + [(Path(f).stem, Path(f).stem.split("_")[1]) for f in sorted(glob.glob(str(DATOS / "davis_[0-9]*.csv")))]
-    out = []
-    for nom, eid in arch:
-        d = _leer(nom)
+    out, vistas = [], set()
+    for nombre_arch, _ in arch:
+        d = _leer(nombre_arch)
         if d.empty:
             continue
         ult = d[d.ts_utc == d.ts_utc.max()]
         v = dict(zip(ult.campo, ult.valor))
         est = str(ult.estacion.iloc[0])
+        vistas.add(est)
         ts = ult[ult.campo == "ts"].valor.max() if (ult.campo == "ts").any() else None
         obs = pd.to_datetime(ts, unit="s", utc=True).tz_convert(ZONA) if ts is not None and not pd.isna(ts) else None
         edad = int((_ahora() - obs).total_seconds() // 60) if obs is not None else None
+        if edad is not None and edad > 30 * 1440:
+            continue
         g = lambda k: _num(v.get(k))
         tasa, m15, m60 = g("rain_rate_last_mm"), g("rainfall_last_15_min_mm"), g("rainfall_last_60_min_mm")
-        out.append({"estacion": est, "nombre": nombres.get(est, "Hacienda Pajonales"),
+        out.append({"estacion": est, "nombre": nom.get(est, "Estación " + est),
                     "obs_local": obs.strftime("%Y-%m-%d %H:%M") if obs is not None else None, "edad_min": edad,
-                    "al_dia": edad is not None and edad <= 120,
+                    "al_dia": edad is not None and edad <= 120, "sin_datos": False,
                     "llueve": bool((tasa or 0) > 0 or (m15 or 0) > 0), "tasa_mm_h": tasa, "mm_15min": m15, "mm_60min": m60,
                     "mm_hoy": g("rainfall_day_mm"), "mm_24h": g("rainfall_last_24_hr_mm")})
+    try:
+        for r in pd.read_csv(DATOS / "davis_estado.csv").itertuples():
+            i = str(r.estacion)
+            if i.isdigit() and i not in vistas and r.resultado == "sin_datos":
+                out.append({"estacion": i, "nombre": nom.get(i, "Estación " + i), "sin_datos": True, "al_dia": False, "llueve": False,
+                            "obs_local": None, "edad_min": None, "tasa_mm_h": None, "mm_15min": None, "mm_60min": None,
+                            "mm_hoy": None, "mm_24h": None})
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 
@@ -378,6 +398,7 @@ svg{width:100%;height:auto;display:block}.cols{display:block}
 .pill{font:700 12px 'Open Sans',sans-serif;padding:3px 10px;border-radius:12px;color:#fff}
 .rain .r{display:flex;justify-content:space-between;align-items:baseline;padding:11px 14px;border-bottom:1px solid #ffffff40;text-transform:uppercase;font-size:13px;letter-spacing:.3px}
 .rain .r b{font:500 26px 'Oswald',sans-serif;text-transform:none}.rain .r b small{font-size:14px;margin-left:3px}
+.rains{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 4px}.rains .rain{margin:10px 8px 12px}
 .rain .ft{padding:9px 14px;font-size:12px;opacity:.85}
 #mapa{height:540px;border-radius:4px;margin-top:8px}
 .mctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
@@ -396,10 +417,10 @@ p.meta{margin:8px 12px}
 <section class=dk><h2>Pronóstico de lluvia – próximos 7 días</h2>
 <div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea: probabilidad de ≥1 mm. Probabilidad = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
 <div id=pron></div></section>
+<section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora class=rains></div></section>
 <div class=cols>
 <section class=dk><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
 <section><h2>Estado de las estaciones</h2><div id=est></div></section>
-<section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora></div></section>
 <section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
 </div>
 <section><h2>Mapa de pluviómetros</h2>
@@ -490,9 +511,9 @@ function render(){
   $('est').innerHTML='<table><tr><th>Estación</th><th>Finca</th><th>Fuente</th><th>Última conexión (hora Colombia)</th><th>Hace</th><th>Estado</th></tr>'+(D.estaciones||[]).map(e=>{const b=e.estado==='ok'?['#2b8a3e','Conectada']:e.estado==='sin_reportar'?['#c92a2a','Sin reportar']:['#868e96','Sin acceso por API'];
     return `<tr><td>${e.nombre}</td><td>${e.finca}</td><td>${e.fuente}</td><td>${e.ultima||'–'}</td><td>${dur(e.edad_min)}</td><td><b style="color:${b[0]}">● ${b[1]}</b></td></tr>`}).join('')+'</table><p class=meta>Davis: se considera sin reportar pasadas 2 h. IDEAM publica con cerca de un día de retraso, por eso su límite es 36 h. </p>';
   // ¿llueve ahora? (panel estilo app WeatherLink)
-  $('llahora').innerHTML=(D.lluvia_ahora||[]).length?D.lluvia_ahora.map(e=>{const c=!e.al_dia?'#868e96':e.llueve?'#2f9be8':'#2b9a4b',t=!e.al_dia?'SIN REPORTAR':e.llueve?'LLOVIENDO':'NO LLUEVE';
+  $('llahora').innerHTML=(D.lluvia_ahora||[]).length?D.lluvia_ahora.map(e=>{const c=!e.al_dia?'#868e96':e.llueve?'#2f9be8':'#2b9a4b',t=e.sin_datos?'SIN DATOS':!e.al_dia?'SIN REPORTAR':e.llueve?'LLOVIENDO':'NO LLUEVE';
     const r=(n,v,u)=>`<div class=r><span>${n}</span><b>${nf(v)}<small>${u}</small></b></div>`;
-    return `<div class=rain><div class=hd><span>${e.nombre} · ${e.estacion}</span><span class=pill style="background:${c}">● ${t}</span></div>${r('Tasa actual',e.tasa_mm_h,'mm/h')}${r('Últimos 15 min',e.mm_15min,'mm')}${r('Última hora',e.mm_60min,'mm')}${r('Día actual',e.mm_hoy,'mm')}${r('24 horas',e.mm_24h,'mm')}<div class=ft>Lectura ${e.obs_local||'–'} (hora Colombia). Se actualiza cada hora; sin reporte por más de 2 h se marca en gris.</div></div>`}).join(''):'<p class=meta>Sin lecturas de estación todavía.</p>';
+    return `<div class=rain><div class=hd><span>${e.nombre} · ${e.estacion}</span><span class=pill style="background:${c}">● ${t}</span></div>${r('Tasa actual',e.tasa_mm_h,'mm/h')}${r('Últimos 15 min',e.mm_15min,'mm')}${r('Última hora',e.mm_60min,'mm')}${r('Día actual',e.mm_hoy,'mm')}${r('24 horas',e.mm_24h,'mm')}<div class=ft>${e.sin_datos?'WeatherLink lista esta estación pero su API no entrega lecturas (consola sin enviar datos a la nube o sin acceso a datos actuales). No se estima nada.':'Lectura '+(e.obs_local||'–')+' (hora Colombia). Se actualiza cada hora; sin reporte por más de 2 h se marca en gris.'}</div></div>`}).join(''):'<p class=meta>Sin lecturas de estación todavía.</p>';
   // cabecera tipo app (temperatura grande + tarjetas)
   const card=(ic,n,v)=>`<div class=k><i>${ic}</i><div><span>${n}</span><b>${v}</b></div></div>`;
   const cardinal=g=>g==null?'':['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'][Math.round(g/22.5)%16];
