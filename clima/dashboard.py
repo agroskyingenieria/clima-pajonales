@@ -363,8 +363,8 @@ header{background:var(--nv);color:#fff;padding:14px 16px;text-align:center;posit
 header h1{margin:0;font:700 18px 'Merriweather',serif}header small{display:block;opacity:.8;margin-top:2px;font-size:13px}
 main{max-width:1100px;margin:0 auto;padding:0 0 24px}
 @media(min-width:1300px){main{max-width:1500px}}
-.tabs{display:flex;gap:8px;margin:12px 12px 0}.tabs button{flex:1;padding:11px;border:0;background:var(--nv2);color:#cfe3f1;border-radius:22px;font:600 15px 'Open Sans',sans-serif;cursor:pointer}
-.tabs button.on{background:#fff;color:var(--nv);box-shadow:0 1px 4px #0003}
+.tabs{display:flex;gap:8px;margin:12px 12px 0}.tabs button{flex:1;padding:11px;border:0;background:#fff;color:var(--nv);box-shadow:0 1px 4px #0002;border-radius:22px;font:600 15px 'Open Sans',sans-serif;cursor:pointer}
+.tabs button.on{background:#1f6fd1;color:#fff;box-shadow:0 1px 4px #0003}
 #hero{margin:12px 0 0;border-radius:0;background:linear-gradient(135deg,#5d92c9 0%,#9fb4c7 55%,#d8c3a4 100%);color:#fff;padding:18px 18px 14px}
 #hero .t{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end}
 #hero .big{font:500 84px/1 'Oswald',sans-serif}#hero .big small{font-size:38px;vertical-align:top}
