@@ -1,12 +1,12 @@
 finca,pluviometro,dias_comparados,correlacion,razon_vs_resto_de_la_finca
-Pajonales,FAC. PAJONALES,1351,0.85,1.08
+Pajonales,FAC. PAJONALES,1353,0.85,1.08
 Pajonales,PRIMERA 134,1326,0.84,0.86
 Pajonales,SEGUNDA 203,1037,0.88,0.96
 Pajonales,TERCERA 324,1380,0.89,0.96
-Pajonales,CUARTA 403,1011,0.87,1.05
-Pajonales,QUINTA 512,411,0.77,1.15
-Pajonales,QUINTA 521,1156,0.9,1.04
-Pajonales,BOCATOMA RIO RECIO,588,0.76,1.04
+Pajonales,CUARTA 403,1011,0.87,1.06
+Pajonales,QUINTA 512,405,0.89,1.08
+Pajonales,QUINTA 521,1156,0.91,1.04
+Pajonales,BOCATOMA RIO RECIO,589,0.77,1.05
 Pajonales,LIMON,150,0.92,1.02
 El Triunfo,FAC. TRIUNFO,1381,0.82,1.26
 El Triunfo,CANELO TRIUNFO,1003,0.79,0.95
