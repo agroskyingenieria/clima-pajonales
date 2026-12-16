@@ -173,6 +173,31 @@ def davis_serie(horas=72):
              "viento_ms": None if pd.isna(r.w) else round(r.w * 0.44704, 1)} for r in x.itertuples()]
 
 
+def tipico_diurno(serie, dias=30, ventana=0):
+    """Promedio por hora del día (0-23, hora Colombia) de lo medido en los últimos `dias` días.
+    Solo usa lo que hay guardado: si hay menos de `dias` días de historia, usa los que existan
+    (y lo informa en 'dias'). `ventana` = horas a cada lado que se promedian junto a cada hora (la Davis se
+    guarda solo ~cada 2 h, por eso usa 1). Una hora con menos de 2 lecturas queda sin valor (no se inventa)."""
+    df = pd.DataFrame(serie)
+    if df.empty:
+        return None
+    df["t"] = pd.to_datetime(df["t"])
+    df = df[df.t >= df.t.max() - pd.Timedelta(days=dias)].copy()
+    df["h"] = df.t.dt.hour
+    out = {}
+    for k in ("temp_c", "viento_ms"):
+        d = df.dropna(subset=[k])
+        v = []
+        for h in range(24):
+            x = d[((d.h - h + 12) % 24 - 12).abs() <= ventana][k]
+            v.append(round(float(x.mean()), 1) if len(x) >= 2 else None)
+        out[k] = v
+    out["dias"] = int(df.t.dt.normalize().nunique())
+    out["desde"] = df.t.min().strftime("%Y-%m-%d")
+    out["dias_pedidos"] = dias
+    return out
+
+
 def ideam_serie(est="0021255160", horas=72):
     d = _leer("ideam_horario")
     if d.empty:
@@ -335,7 +360,7 @@ def construir():
     hoy = ahora.date()
     datos = {"generado_local": ahora.strftime("%Y-%m-%d %H:%M"), "zona": ZONA,
              "fincas": list(FINCAS), "pronostico": pronostico(hoy), "lluvia_mes": lluvia_mes(hoy),
-             "davis": (dv := davis()), "lluvia_ahora": lluvia_ahora(), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
+             "davis": (dv := davis()), "lluvia_ahora": lluvia_ahora(), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "tipico_davis": tipico_diurno(davis_serie(horas=30 * 24), ventana=1), "tipico_ideam": tipico_diurno(ideam_serie(horas=30 * 24)), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
              "ref_pluviometros": referencia_pluviometros(hoy)}
     datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     datos["calibracion"] = calibracion()
@@ -458,14 +483,17 @@ function svgBars(vals,labels,opt={}){
   if(opt.prob){let pts='';opt.prob.forEach((p,i)=>{if(p==null)return;const x=pl+i*bw+bw/2,y=pt+(H-pt-pb)*(1-p/100);pts+=`${x},${y} `;s+=`<circle cx="${x}" cy="${y}" r="4" fill="#e8590c"/><text x="${x}" y="${y-7}" font-size="11" text-anchor="middle" fill="#e8590c">${Math.round(p)}%</text>`});
     s+=`<polyline points="${pts}" fill="none" stroke="#e8590c" stroke-width="2"/>`}
   return s+'</svg>'}
-function svgLine(pts,unit,color){
+function svgLine(pts,unit,color,ref){
   const v=pts.filter(p=>p.y!=null);if(v.length<2)return '<p class=meta>Sin suficientes datos de la estación todavía.</p>';
   const W=640,H=220,pl=40,pr=10,pt=10,pb=28;const t0=Math.min(...v.map(p=>p.t)),t1=Math.max(...v.map(p=>p.t));
-  let lo=Math.min(...v.map(p=>p.y)),hi=Math.max(...v.map(p=>p.y));if(hi-lo<1){hi+=.5;lo-=.5}
+  const rf=(ref||[]).filter(p=>p.y!=null&&p.t>=t0&&p.t<=t1);
+  let lo=Math.min(...v.concat(rf).map(p=>p.y)),hi=Math.max(...v.concat(rf).map(p=>p.y));if(hi-lo<1){hi+=.5;lo-=.5}
   const X=t=>pl+(W-pl-pr)*(t-t0)/Math.max(1,t1-t0),Y=y=>pt+(H-pt-pb)*(1-(y-lo)/(hi-lo));
   let s=`<svg viewBox="0 0 ${W} ${H}">`;
   for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*i/4;s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#e5e9ef"/><text x="${pl-4}" y="${y+4}" font-size="11" text-anchor="end" fill="#666">${(hi-(hi-lo)*i/4).toFixed(1)}</text>`}
   for(let k=0;k<=4;k++){const t=t0+(t1-t0)*k/4,d=new Date(t);s+=`<text x="${X(t)}" y="${H-8}" font-size="11" text-anchor="middle" fill="#444">${d.getDate()}/${d.getMonth()+1} ${String(d.getHours()).padStart(2,'0')}h</text>`}
+  // promedio típico por hora (línea punteada gris, detrás de lo medido)
+  {let g=[];rf.forEach((p,i)=>{g.push(`${X(p.t)},${Y(p.y)}`);const n=rf[i+1];if(!n||n.t-p.t>90*60e3){if(g.length>1)s+=`<polyline points="${g.join(' ')}" fill="none" stroke="#868e96" stroke-width="2" stroke-dasharray="5 4"/>`;g=[]}})}
   // separa tramos con huecos > 3 h
   let seg=[],prev=null;v.forEach(p=>{if(prev&&p.t-prev>3*3600e3){seg.push(' ')}seg.push(`${X(p.t)},${Y(p.y)}`);prev=p.t});
   seg.join(' ').split('  ').forEach(g=>{if(g.trim().includes(' '))s+=`<polyline points="${g.trim()}" fill="none" stroke="${color}" stroke-width="2"/>`});
@@ -519,8 +547,12 @@ function render(){
   $('ahora').innerHTML=a;
   // gráficas (últimas 72 h)
   const ser=F==='El Triunfo'?D.davis_serie:id;
-  $('gtemp').innerHTML=svgLine(pts(ser,'temp_c'),'°C','#e8590c')+`<p class=meta>${F==='El Triunfo'?'Davis':'IDEAM Hacienda Pajonales'} · últimas 72 h</p>`;
-  $('gviento').innerHTML=svgLine(pts(ser,'viento_ms'),'m/s','#1f6fd1')+`<p class=meta>${F==='El Triunfo'?'Davis (prom. 10 min)':'IDEAM Hacienda Pajonales (dato horario)'}</p>`;
+  const tp=F==='El Triunfo'?D.tipico_davis:D.tipico_ideam;
+  const refSerie=k=>{if(!tp||!ser.length)return [];const a=pts(ser,k).map(p=>p.t),t0=Math.min(...a),t1=Math.max(...a),o=[],d=new Date(t0);d.setMinutes(0,0,0);
+    for(let t=d.getTime();t<=t1;t+=3600e3)o.push({t,y:tp[k][new Date(t).getHours()]});return o};
+  const leyTp=tp?` · <span style="color:#868e96">- - -</span> promedio por hora de los últimos ${tp.dias} día${tp.dias===1?'':'s'} medidos (desde ${tp.desde}${tp.dias<tp.dias_pedidos?'; aún no hay '+tp.dias_pedidos+' días guardados':''})`:'';
+  $('gtemp').innerHTML=svgLine(pts(ser,'temp_c'),'°C','#e8590c',refSerie('temp_c'))+`<p class=meta>${F==='El Triunfo'?'Davis':'IDEAM Hacienda Pajonales'} · últimas 72 h${leyTp}</p>`;
+  $('gviento').innerHTML=svgLine(pts(ser,'viento_ms'),'m/s','#1f6fd1',refSerie('viento_ms'))+`<p class=meta>${F==='El Triunfo'?'Davis (prom. 10 min)':'IDEAM Hacienda Pajonales (dato horario)'}${leyTp}</p>`;
   const c=(D.contexto_mes||{})[F];
   if(c){let t=`<p>Normal de ${['','enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][c.mes]} (${c.anios} años): mediana <b>${nf(c.normal_mediana_mm,0)} mm</b> en el mes (rango típico P10–P90: ${nf(c.normal_p10_mm,0)}–${nf(c.normal_p90_mm,0)} mm), con unos ${nf(c.normal_dias_lluvia,0)} días de lluvia.</p>`;
     if(c.actual_mm!=null&&c.hist_a_la_fecha_media_mm!=null)t+=`<div class=kpis><div class=kpi><b>${nf(c.actual_mm)} mm</b><span>medidos por la estación hasta el día ${c.hasta_dia}</span></div><div class=kpi><b>${nf(c.hist_a_la_fecha_media_mm)} mm</b><span>promedio histórico hasta ese día</span></div><div class=kpi><b>${c.percentil}</b><span>percentil (de 100): ${c.percentil<=25?'más seco de lo normal':c.percentil>=75?'más lluvioso de lo normal':'dentro de lo normal'}</span></div></div><p class=meta>Comparación aproximada: la estación es un punto y el histórico es el promedio de varios pluviómetros de la finca.</p>`;
