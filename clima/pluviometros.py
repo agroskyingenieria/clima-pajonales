@@ -73,10 +73,14 @@ def dias_inciertos() -> set:
     return {pd.Timestamp(x) for x in ";".join(c["dias_inciertos"].fillna("")).split(";") if x}
 
 
+ILEGIBLES: list = []   # (fecha, pluviómetro, valor) de celdas no numéricas tratadas como SIN_LECTURA
+
+
 def leer(ruta=ARCHIVO) -> pd.DataFrame:
     """Tabla larga: fecha, pluviometro, finca, estado (LECTURA / SIN_LECTURA / DUDOSA), mm."""
+    ILEGIBLES.clear()
     ub = ubicaciones(ruta)
-    ancho = pd.read_excel(ruta, sheet_name="Precipitacion")
+    ancho = pd.read_excel(ruta, sheet_name="Precipitacion", keep_default_na=False, na_values=[])
     ancho["FECHA"] = pd.to_datetime(ancho["FECHA"], errors="coerce")
     ancho = _separar_fechas_invalidas(ancho)
     cols = [c for c in ancho.columns[4:] if c not in EXCLUIR and ALIAS.get(c, c) in ub.index]
@@ -94,8 +98,15 @@ def leer(ruta=ARCHIVO) -> pd.DataFrame:
             elif v is None or (isinstance(v, float) and np.isnan(v)):
                 estado, mm = "LECTURA", 0.0          # blanco = no llovió
             else:
-                estado, mm = "LECTURA", float(v)
+                try:
+                    estado, mm = "LECTURA", float(v)
+                except (TypeError, ValueError):
+                    # celda con error de Excel (#REF!, #N/A...) o texto no numérico: lectura dudosa = SIN LECTURA (no 0)
+                    estado, mm = "SIN_LECTURA", np.nan
+                    ILEGIBLES.append((str(fecha)[:10], nombre, str(v)))
             filas.append((fecha, nombre, ub.loc[nombre, "finca"], estado, mm))
+    if ILEGIBLES:
+        print(f"[pluviometros] AVISO: {len(ILEGIBLES)} celda(s) no numérica(s) tratadas como sin lectura: {ILEGIBLES[:15]}")
     d = pd.DataFrame(filas, columns=["fecha", "pluviometro", "finca", "estado", "mm"])
     return marcar_dudosas(d, ub)
 
