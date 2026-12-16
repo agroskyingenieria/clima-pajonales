@@ -68,8 +68,7 @@ p.meta{margin:8px 12px}
 <div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea: probabilidad de ≥1 mm. Probabilidad = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
 <div id=pron></div></section>
 <section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora class=rains></div></section>
-<div class="cols cols3">
-<section class=dk><h2>Lluvia del mes en curso</h2><div id=mes></div></section>
+<div class=cols>
 <section><h2>Estado de las estaciones</h2><div id=est></div></section>
 <section><h2>Ahora en las estaciones</h2><div id=ahora></div></section>
 </div>
@@ -132,18 +131,6 @@ function render(){
     '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Ajustada con tu histórico (mm, exp.)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
     p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.media_aj_mm)}</td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
     `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. «Ajustada» = media de cada modelo × su factor mensual (lluvia observada / pronosticada en tus pluviómetros); experimental. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
-  // lluvia del mes
-  const m=D.lluvia_mes[F];let h='';
-  if(m){const dias=(m.dias||[]);
-    h+=`<div class=kpis><div class=kpi><b>${nf(m.total_mm)} mm</b><span>acumulado del mes · ${m.fuente}</span></div></div>`;
-    if(F==='Pajonales'&&m.dias.length){h+=m.serie_completa?'':'<div class=warn>La serie del mes tiene huecos: el total puede ser menor al real.</div>';
-      h+=`<p class=meta>Suma de registros de 10 min desde ${m.desde}. El día de hoy es parcial.</p>`}
-    if(F==='El Triunfo'){if(!m.al_dia)h+=`<div class=warn>La Davis no reporta desde ${m.obs_local||'?'}: el acumulado es el último que informó la consola.</div>`;
-      h+='<p class=meta>Total tomado del acumulado mensual de la consola; las barras muestran solo días completos medidos por la Davis.</p>'}
-    h+=dias.length?svgBars(dias.map(x=>x.mm),dias.map(x=>x.fecha.slice(8)),{color:'#2b8a3e'}):'<p class=meta>Aún no hay días completos del mes para graficar.</p>'}
-  else h='<p>Sin datos.</p>';
-  const rf=D.ref_pluviometros;if(rf&&rf.meses[F])h+=`<p class=meta>Referencia (pluviómetros manuales, cargados hasta ${rf.ultimo_dia_cargado}): ${rf.meses[F].mes} = ${nf(rf.meses[F].mm)} mm.</p>`;
-  $('mes').innerHTML=h;
   // verificación
   const V=(D.verificacion||{})[F];
   if(V&&V.dias.length){
