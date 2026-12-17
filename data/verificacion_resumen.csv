@@ -1,4 +1,11 @@
 finca,lead_dias,n_dias,obs_media_mm,mae_ensemble_mm,sesgo_ensemble_mm,mae_metno_mm,brier_ge1mm
+El Triunfo,1,1,0.0,0.66,0.66,1.0,0.054
+El Triunfo,2,1,0.0,0.78,0.78,0.8,0.072
+El Triunfo,3,1,0.0,1.99,1.99,1.1,0.288
+El Triunfo,4,1,0.0,3.35,3.35,9.7,0.572
+El Triunfo,5,1,0.0,3.43,3.43,9.9,0.629
+El Triunfo,6,1,0.0,3.81,3.81,7.2,0.629
+El Triunfo,7,1,0.0,4.6,4.6,11.9,0.608
 Pajonales,1,6,2.93,2.33,0.64,2.97,0.159
 Pajonales,2,5,3.48,1.45,-0.48,2.64,0.038
 Pajonales,3,4,2.4,1.8,0.04,2.12,0.079
