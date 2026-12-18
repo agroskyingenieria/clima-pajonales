@@ -376,7 +376,7 @@ def construir():
 
 
 HTML = r'''<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Clima Pajonales</title>
+<title>Gestión Agrícola Organización Pajonales</title>
 <link rel=stylesheet href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <link rel=preconnect href="https://fonts.googleapis.com"><link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Oswald:wght@500;600&family=Open+Sans:wght@400;600;700&display=swap">
@@ -440,9 +440,9 @@ svg{width:100%;height:auto;display:block}.cols{display:block}
 .leaflet-popup-content table{margin:4px 0}
 p.meta{margin:8px 12px}
 </style>
-<header><h1>Clima Pajonales</h1><small id=gen>Cargando…</small></header>
+<header><h1>Gestión Agrícola Organización Pajonales</h1><small id=gen>Cargando…</small></header>
 <main>
-<div class=tabs id=vistas><button id=vb_clima class=on onclick="vista('clima')">Clima</button><button id=vb_lotes onclick="vista('lotes')">Lotes</button></div>
+<div class=tabs id=vistas><button id=vb_lotes onclick="vista('lotes')">Lotes</button><button id=vb_clima class=on onclick="vista('clima')">Clima</button></div>
 <div id=vclima>
 <div class=tabs id=tabs></div>
 <div id=herow></div>
@@ -513,7 +513,7 @@ function svgLine(pts,unit,color,ref){
   return s+'</svg>'}
 function pts(arr,k){return arr.map(r=>({t:new Date(r.t).getTime(),y:r[k]}))}
 function render(){
-  if(!D)return;$('gen').textContent='Actualizado '+D.generado_local+' (hora Colombia)';
+  if(!D)return;$('gen').textContent='Actualizado '+D.generado_local;
   $('tabs').innerHTML=D.fincas.map(f=>`<button class="${f===F?'on':''}" onclick="F='${f}';render()">${f}</button>`).join('');
   // pronóstico
   const p=(D.pronostico[F]||{}).dias||[];
