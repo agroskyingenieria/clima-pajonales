@@ -173,6 +173,49 @@ def davis_serie(horas=72):
              "viento_ms": None if pd.isna(r.w) else round(r.w * 0.44704, 1)} for r in x.itertuples()]
 
 
+def _area_ha(anillo):
+    """Área aproximada (ha) de un anillo [[lon, lat], ...] con proyección local plana."""
+    if len(anillo) < 3:
+        return 0.0
+    lat0 = sum(p[1] for p in anillo) / len(anillo)
+    kx, ky = 111320 * math.cos(math.radians(lat0)), 110574
+    a = 0.0
+    for (x1, y1), (x2, y2) in zip(anillo, anillo[1:] + anillo[:1]):
+        a += (x1 * kx) * (y2 * ky) - (x2 * kx) * (y1 * ky)
+    return abs(a) / 2 / 10000
+
+
+def lotes():
+    """Límites de lotes cargados en data/lotes_*.gjson|geojson (GeoJSON, WGS84 lon/lat).
+    No inventa nada: el nombre es el del archivo (o 'Polígono N' si no trae uno útil); el área se CALCULA
+    del dibujo; la hacienda se deduce por cercanía (< 5 km) y se marca como deducida."""
+    import glob
+    out = []
+    for f in sorted(glob.glob(str(DATOS / "lotes_*.gjson")) + glob.glob(str(DATOS / "lotes_*.geojson"))):
+        try:
+            d = json.load(open(f, encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        for ft in d.get("features", []):
+            g = ft.get("geometry") or {}
+            polys = [g["coordinates"]] if g.get("type") == "Polygon" else g["coordinates"] if g.get("type") == "MultiPolygon" else []
+            for poly in polys:
+                if not poly:
+                    continue
+                n = len(out) + 1
+                ext = poly[0]
+                area = _area_ha(ext) - sum(_area_ha(h) for h in poly[1:])
+                lon = sum(p[0] for p in ext) / len(ext)
+                lat = sum(p[1] for p in ext) / len(ext)
+                cerca = min(FINCAS.items(), key=lambda kv: (kv[1][0] - lat) ** 2 + ((kv[1][1] - lon) * math.cos(math.radians(lat))) ** 2)
+                dkm = math.hypot((cerca[1][0] - lat) * 110.574, (cerca[1][1] - lon) * 111.32 * math.cos(math.radians(lat)))
+                nom_arch = (ft.get("properties") or {}).get("name")
+                out.append({"n": n, "nombre": f"Polígono {n}", "nombre_archivo": nom_arch, "archivo": Path(f).name,
+                            "area_ha": round(area, 2), "finca": cerca[0] if dkm < 5 else None, "dist_finca_km": round(dkm, 1),
+                            "rings": [[[round(p[1], 6), round(p[0], 6)] for p in r] for r in poly]})
+    return out
+
+
 def tipico_diurno(serie, dias=30, ventana=0):
     """Promedio por hora del día (0-23, hora Colombia) de lo medido en los últimos `dias` días.
     Solo usa lo que hay guardado: si hay menos de `dias` días de historia, usa los que existan
@@ -360,7 +403,7 @@ def construir():
     hoy = ahora.date()
     datos = {"generado_local": ahora.strftime("%Y-%m-%d %H:%M"), "zona": ZONA,
              "fincas": list(FINCAS), "pronostico": pronostico(hoy), "lluvia_mes": lluvia_mes(hoy),
-             "davis": (dv := davis()), "lluvia_ahora": lluvia_ahora(), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "fincas_xy": {k: list(v) for k, v in FINCAS.items()}, "tipico_davis": tipico_diurno(davis_serie(horas=30 * 24), ventana=1), "tipico_ideam": tipico_diurno(ideam_serie(horas=30 * 24)), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
+             "davis": (dv := davis()), "lluvia_ahora": lluvia_ahora(), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "lotes": lotes(), "fincas_xy": {k: list(v) for k, v in FINCAS.items()}, "tipico_davis": tipico_diurno(davis_serie(horas=30 * 24), ventana=1), "tipico_ideam": tipico_diurno(ideam_serie(horas=30 * 24)), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
              "ref_pluviometros": referencia_pluviometros(hoy)}
     datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     datos["calibracion"] = calibracion()
@@ -429,6 +472,7 @@ svg{width:100%;height:auto;display:block}.cols{display:block}
 .rain .ft{padding:9px 14px;font-size:12px;opacity:.85}
 #mapa,#mlotes{height:540px;border-radius:4px;margin-top:8px}
 #vistas{margin-top:12px}
+.leaflet-tooltip.lt{background:#000a;color:#fff;border:0;font-weight:700;box-shadow:none;padding:2px 7px}.leaflet-tooltip.lt::before{display:none}
 #tabs{margin:20px 12px 0;gap:0;padding:3px;background:#dfe5ee;border-radius:10px;max-width:420px}
 #tabs button{padding:7px 10px;font-size:14px;font-weight:600;border-radius:8px;box-shadow:none;background:transparent;color:#4a5a70}
 #tabs button.on{background:#fff;color:#1f6fd1;box-shadow:0 1px 3px #0003}
@@ -473,8 +517,9 @@ p.meta{margin:8px 12px}
 </div>
 <div id=vlotes hidden>
 <section><h2>Lotes</h2>
-<div class=meta>Mapa para navegar por las haciendas. Aquí se irán cargando los lotes; por ahora es solo el mapa base (aún no hay lotes cargados).</div>
+<div class=meta>Mapa para navegar por las haciendas y sus lotes. Toca un lote para ver sus datos.</div>
 <div class=mctl id=lctl></div>
+<div id=linfo class=meta></div>
 <div id=mlotes></div></section>
 </div>
 </main>
@@ -645,7 +690,7 @@ function renderMapa(){
     `<br>Blanco en el Excel = no llovió (0 mm) · «-» = sin lectura · día sin fila = no llovió. Último día cargado: ${dl(M.ultimo_dia)}.`;
   $('mavisos').innerHTML=(M.avisos||[]).map(a=>`<div class=warn>Fila ${a.fila_excel} del Excel tiene la fecha <b>${a.fecha_en_excel}</b>, que está en el futuro: no se usó y no se corrigió por mi cuenta. ${a.dias_inciertos?'Los días '+a.dias_inciertos.split(';').map(dl).join(', ')+' quedan como «sin confirmar», no como 0 mm. ':''}Corrige esa fecha en Precipitaciones.xlsx y se arregla sola.</div>`).join('');
 }
-let LMAP=null;
+let LMAP=null,LCAPA=null,LFIT=false;
 function vista(v){
   $('vclima').hidden=v!=='clima';$('vlotes').hidden=v!=='lotes';
   $('vb_clima').className=v==='clima'?'on':'';$('vb_lotes').className=v==='lotes'?'on':'';
@@ -662,10 +707,23 @@ function renderLotes(){
     const ps=Object.values(fc);
     if(ps.length)LMAP.fitBounds(ps,{padding:[60,60],maxZoom:14});else LMAP.setView([4.82,-74.82],11);
     Object.entries(fc).forEach(([n,c])=>L.marker(c).bindTooltip('Hacienda '+n,{permanent:true,direction:'top'}).addTo(LMAP));
-    $('lctl').innerHTML='<button id=lall>Ver todo</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
+    $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lbl>Ir a los lotes</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
     $('lall').onclick=()=>{const q=Object.values(fc);if(q.length)LMAP.fitBounds(q,{padding:[60,60],maxZoom:14})};
+    $('lbl').onclick=()=>{const t=((D&&D.lotes)||[]).reduce((a,l)=>a.concat(l.rings[0]),[]);if(t.length)LMAP.fitBounds(t,{padding:[40,40],maxZoom:17})};
     $('lctl').querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>LMAP.flyTo(fc[b.dataset.f],16));
   }
+  // lotes (límites cargados desde archivo)
+  if(LCAPA)LCAPA.remove();LCAPA=L.layerGroup().addTo(LMAP);
+  const LT=(D&&D.lotes)||[];let all=[];
+  LT.forEach(l=>{
+    const pg=L.polygon(l.rings,{color:'#ffd43b',weight:2.5,fillColor:'#ffd43b',fillOpacity:.18});
+    pg.bindTooltip(l.nombre,{permanent:true,direction:'center',className:'lt'});
+    pg.bindPopup(`<div style="font-size:13px;line-height:1.5;text-align:left"><b style="font-size:15px">${l.nombre}</b><br><b>Área:</b> ≈ ${nf(l.area_ha,2)} ha <span style="color:#666">(calculada del dibujo)</span><br><b>Hacienda:</b> ${l.finca?l.finca+' <span style="color:#666">(deducida por cercanía, a '+nf(l.dist_finca_km,1)+' km)</span>':'–'}<br><b>Nombre en el archivo:</b> ${l.nombre_archivo||'–'}<br><b>Archivo:</b> ${l.archivo}</div>`,{maxWidth:300});
+    pg.addTo(LCAPA);all=all.concat(l.rings[0]);
+  });
+  $('linfo').innerHTML=LT.length?`${LT.length} polígono${LT.length===1?'':'s'} cargado${LT.length===1?'':'s'} · área total ≈ ${nf(LT.reduce((a,l)=>a+l.area_ha,0),1)} ha (calculada del dibujo). El archivo no trae nombres de lote, por eso se rotulan «Polígono N».`:'Aún no hay lotes cargados.';
+  if(LT.length&&!LFIT){LMAP.fitBounds(all,{padding:[40,40],maxZoom:17});LFIT=true}
+  const bl=$('lbl');if(bl)bl.style.display=LT.length?'':'none';
   setTimeout(()=>LMAP.invalidateSize(),50)}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
 cargar().then(()=>{if(location.hash==='#lotes')vista('lotes')});setInterval(cargar,300000);
