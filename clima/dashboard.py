@@ -458,7 +458,7 @@ section.dk table{color:#1b2c3d;background:#fff}
 .warn{background:#fff3cd;border:1px solid #ffe08a;border-radius:6px;padding:6px 10px;margin:6px 0;font-size:13px}
 table{border-collapse:collapse;width:100%;margin-top:8px}td,th{border:0;border-bottom:1px solid var(--bd);padding:6px 6px;text-align:center;font-size:13px}th{background:#e3edf5;color:var(--nv);font-weight:600}
 section table{display:block;overflow-x:auto;white-space:nowrap}
-svg{width:100%;height:auto;display:block}.cols{display:block}
+svg{width:100%;height:auto;display:block}.leaflet-container svg{width:auto;height:auto;max-width:none;max-height:none;display:inline}.cols{display:block}
 @media(min-width:900px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.cols>section{margin:14px 0}}
 @media(min-width:900px){.cols3{grid-template-columns:repeat(3,minmax(0,1fr))}.cols3 table{font-size:12.5px}.cols3 th,.cols3 td{padding:6px 4px;white-space:normal}}
 .legend{font-size:12px;color:var(--gr)}
@@ -709,10 +709,11 @@ function renderLotes(){
     Object.entries(fc).forEach(([n,c])=>L.marker(c).bindTooltip('Hacienda '+n,{permanent:true,direction:'top'}).addTo(LMAP));
     $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lbl>Ir a los lotes</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
     $('lall').onclick=()=>{const q=Object.values(fc);if(q.length)LMAP.fitBounds(q,{padding:[60,60],maxZoom:14})};
-    $('lbl').onclick=()=>{const t=((D&&D.lotes)||[]).reduce((a,l)=>a.concat(l.rings[0]),[]);if(t.length)LMAP.fitBounds(t,{padding:[40,40],maxZoom:17})};
+    $('lbl').onclick=()=>{const t=((D&&D.lotes)||[]).reduce((a,l)=>a.concat(l.rings[0]),[]);if(t.length)LMAP.fitBounds(t,{padding:[40,40],maxZoom:17,animate:false});LCAPA&&LCAPA.eachLayer(l=>l.redraw&&l.redraw())};
     $('lctl').querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>LMAP.flyTo(fc[b.dataset.f],16));
   }
   // lotes (límites cargados desde archivo)
+  LMAP.invalidateSize({animate:false});
   if(LCAPA)LCAPA.remove();LCAPA=L.layerGroup().addTo(LMAP);
   const LT=(D&&D.lotes)||[];let all=[];
   LT.forEach(l=>{
@@ -722,9 +723,9 @@ function renderLotes(){
     pg.addTo(LCAPA);all=all.concat(l.rings[0]);
   });
   $('linfo').innerHTML=LT.length?`${LT.length} polígono${LT.length===1?'':'s'} cargado${LT.length===1?'':'s'} · área total ≈ ${nf(LT.reduce((a,l)=>a+l.area_ha,0),1)} ha (calculada del dibujo). El archivo no trae nombres de lote, por eso se rotulan «Polígono N».`:'Aún no hay lotes cargados.';
-  if(LT.length&&!LFIT){LMAP.fitBounds(all,{padding:[40,40],maxZoom:17});LFIT=true}
-  const bl=$('lbl');if(bl)bl.style.display=LT.length?'':'none';
-  setTimeout(()=>LMAP.invalidateSize(),50)}
+  if(LT.length&&!LFIT){LMAP.fitBounds(all,{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
+  LCAPA.eachLayer(l=>l.redraw&&l.redraw());
+  const bl=$('lbl');if(bl)bl.style.display=LT.length?'':'none'}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
 cargar().then(()=>{if(location.hash==='#lotes')vista('lotes')});setInterval(cargar,300000);
 </script></html>'''
