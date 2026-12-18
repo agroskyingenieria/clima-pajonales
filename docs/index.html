@@ -305,13 +305,13 @@ function renderLotes(){
     const c=COL[l.estado]||COL.ok;
     const pg=L.polygon(l.polys,{color:c,weight:2.5,fillColor:c,fillOpacity:.2});
     pg.bindTooltip(l.lote,{permanent:true,direction:'center',className:'lt'});
-    const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 10 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
+    const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 20 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
     pg.bindPopup('<div style="font-size:13px;line-height:1.55;text-align:left"><b style="font-size:15px">Lote '+l.lote+'</b><br><b>Hacienda:</b> '+l.hacienda+' <span style="color:#666">('+l.hacienda_fuente+')</span><br><b>Área (Excel):</b> '+(l.area_excel==null?'–':nf(l.area_excel,2)+' ha')+'<br><b>Área del dibujo:</b> '+(l.area_dibujo==null?'–':nf(l.area_dibujo,2)+' ha')+' <span style="color:#666">(solo verificación)</span>'+av+'<br><span style="color:#666">Archivo: '+(l.archivo||'–')+'</span></div>',{maxWidth:300});
     pg.addTo(LCAPA);LPOLY[l.lote]=pg});
   const hs=[...new Set(TB.map(r=>r.hacienda))].sort();
   const tot=h=>{const x=TB.filter(r=>r.hacienda===h);return x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha'};
   $('linfo').innerHTML=(LT.length?LT.length+' lotes dibujados':'Sin lotes dibujados')+(TB.length?' de '+TB.length+' en el Excel de medidas · '+hs.map(h=>'<b>'+h+'</b>: '+tot(h)).join(' · ')+' (según Excel).':'.');
-  $('lley').innerHTML=LT.length?'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 10 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel. Las etiquetas aparecen al acercar el mapa.':'';
+  $('lley').innerHTML=LT.length?'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 20 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel. Las etiquetas aparecen al acercar el mapa.':'';
   LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14);
   if(LT.length&&!LFIT){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
