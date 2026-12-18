@@ -189,7 +189,7 @@ def lotes():
     """Lotes: geometría de data/lotes_geometria.geojson (WGS84) + medidas de data/Medidas_lotes.xlsx (LOTE, HACIENDA, AREA).
     El área y la hacienda que se muestran son las del Excel. El área del dibujo se calcula solo como verificación.
     Cruce EXACTO por código de lote; si no hay coincidencia no se adivina (queda 'sin_excel'). Un lote con
-    diferencia > 10 % entre Excel y dibujo queda marcado 'revisar'. Devuelve {'mapa': [...], 'tabla': [...]}."""
+    diferencia > 20 % entre Excel y dibujo queda marcado 'revisar'. Devuelve {'mapa': [...], 'tabla': [...]}."""
     xl = DATOS / "Medidas_lotes.xlsx"
     gj = DATOS / "lotes_geometria.geojson"
     medidas = {}
@@ -218,12 +218,12 @@ def lotes():
             usados.add(cod.upper()) if m else None
             ad = pr.get("area_dibujo_ha")
             ae = m["area_ha"] if m else None
-            est = "sin_excel" if not m else ("revisar" if ae and ad and abs(ad - ae) / ae > 0.10 else "ok")
+            est = "sin_excel" if not m else ("revisar" if ae and ad and abs(ad - ae) / ae > 0.20 else "ok")
             ext = polys[0][0]
             lon, lat = sum(p[0] for p in ext) / len(ext), sum(p[1] for p in ext) / len(ext)
             cerca = min(FINCAS.items(), key=lambda kv: (kv[1][0] - lat) ** 2 + ((kv[1][1] - lon) * math.cos(math.radians(lat))) ** 2)
             mapa.append({"lote": cod, "archivo": pr.get("archivo"), "nombre_shp": pr.get("nombre_en_shapefile"),
-                         "hacienda": m["hacienda"] if m else cerca[0], "hacienda_fuente": "excel" if m else "deducida por cercanía",
+                         "hacienda": m["hacienda"] if m else ("Triunfo" if "TRIUNFO" in str(pr.get("grupo","")).upper() else "Pajonales"), "hacienda_fuente": "Excel" if m else "según la carpeta del archivo cargado", "grupo": pr.get("grupo"),
                          "area_excel": ae, "area_dibujo": ad, "estado": est,
                          "polys": [[[[round(p[1], 6), round(p[0], 6)] for p in ring] for ring in poly] for poly in polys]})
     tabla = [{"lote": v["lote"], "hacienda": v["hacienda"], "area_ha": v["area_ha"], "en_mapa": k in usados} for k, v in medidas.items()]
@@ -740,13 +740,13 @@ function renderLotes(){
     const c=COL[l.estado]||COL.ok;
     const pg=L.polygon(l.polys,{color:c,weight:2.5,fillColor:c,fillOpacity:.2});
     pg.bindTooltip(l.lote,{permanent:true,direction:'center',className:'lt'});
-    const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 10 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
+    const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 20 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
     pg.bindPopup('<div style="font-size:13px;line-height:1.55;text-align:left"><b style="font-size:15px">Lote '+l.lote+'</b><br><b>Hacienda:</b> '+l.hacienda+' <span style="color:#666">('+l.hacienda_fuente+')</span><br><b>Área (Excel):</b> '+(l.area_excel==null?'–':nf(l.area_excel,2)+' ha')+'<br><b>Área del dibujo:</b> '+(l.area_dibujo==null?'–':nf(l.area_dibujo,2)+' ha')+' <span style="color:#666">(solo verificación)</span>'+av+'<br><span style="color:#666">Archivo: '+(l.archivo||'–')+'</span></div>',{maxWidth:300});
     pg.addTo(LCAPA);LPOLY[l.lote]=pg});
   const hs=[...new Set(TB.map(r=>r.hacienda))].sort();
   const tot=h=>{const x=TB.filter(r=>r.hacienda===h);return x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha'};
   $('linfo').innerHTML=(LT.length?LT.length+' lotes dibujados':'Sin lotes dibujados')+(TB.length?' de '+TB.length+' en el Excel de medidas · '+hs.map(h=>'<b>'+h+'</b>: '+tot(h)).join(' · ')+' (según Excel).':'.');
-  $('lley').innerHTML=LT.length?'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 10 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel. Las etiquetas aparecen al acercar el mapa.':'';
+  $('lley').innerHTML=LT.length?'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 20 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel. Las etiquetas aparecen al acercar el mapa.':'';
   LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14);
   if(LT.length&&!LFIT){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
