@@ -186,34 +186,49 @@ def _area_ha(anillo):
 
 
 def lotes():
-    """Límites de lotes cargados en data/lotes_*.gjson|geojson (GeoJSON, WGS84 lon/lat).
-    No inventa nada: el nombre es el del archivo (o 'Polígono N' si no trae uno útil); el área se CALCULA
-    del dibujo; la hacienda se deduce por cercanía (< 5 km) y se marca como deducida."""
-    import glob
-    out = []
-    for f in sorted(glob.glob(str(DATOS / "lotes_*.gjson")) + glob.glob(str(DATOS / "lotes_*.geojson"))):
+    """Lotes: geometría de data/lotes_geometria.geojson (WGS84) + medidas de data/Medidas_lotes.xlsx (LOTE, HACIENDA, AREA).
+    El área y la hacienda que se muestran son las del Excel. El área del dibujo se calcula solo como verificación.
+    Cruce EXACTO por código de lote; si no hay coincidencia no se adivina (queda 'sin_excel'). Un lote con
+    diferencia > 10 % entre Excel y dibujo queda marcado 'revisar'. Devuelve {'mapa': [...], 'tabla': [...]}."""
+    xl = DATOS / "Medidas_lotes.xlsx"
+    gj = DATOS / "lotes_geometria.geojson"
+    medidas = {}
+    if xl.exists():
         try:
-            d = json.load(open(f, encoding="utf-8"))
+            d = pd.read_excel(xl, dtype={"LOTE": str})
+            for r in d.itertuples(index=False):
+                cod = str(r.LOTE).strip()
+                if cod and cod.lower() != "nan":
+                    medidas[cod.upper()] = {"lote": cod, "hacienda": str(r.HACIENDA).strip().title(), "area_ha": _num(r.AREA)}
+        except Exception as e:  # noqa: BLE001
+            print(f"[lotes] AVISO: no se pudo leer {xl.name}: {e}")
+    mapa, usados = [], set()
+    if gj.exists():
+        try:
+            feats = json.load(open(gj, encoding="utf-8")).get("features", [])
         except Exception:  # noqa: BLE001
-            continue
-        for ft in d.get("features", []):
-            g = ft.get("geometry") or {}
-            polys = [g["coordinates"]] if g.get("type") == "Polygon" else g["coordinates"] if g.get("type") == "MultiPolygon" else []
-            for poly in polys:
-                if not poly:
-                    continue
-                n = len(out) + 1
-                ext = poly[0]
-                area = _area_ha(ext) - sum(_area_ha(h) for h in poly[1:])
-                lon = sum(p[0] for p in ext) / len(ext)
-                lat = sum(p[1] for p in ext) / len(ext)
-                cerca = min(FINCAS.items(), key=lambda kv: (kv[1][0] - lat) ** 2 + ((kv[1][1] - lon) * math.cos(math.radians(lat))) ** 2)
-                dkm = math.hypot((cerca[1][0] - lat) * 110.574, (cerca[1][1] - lon) * 111.32 * math.cos(math.radians(lat)))
-                nom_arch = (ft.get("properties") or {}).get("name")
-                out.append({"n": n, "nombre": f"Polígono {n}", "nombre_archivo": nom_arch, "archivo": Path(f).name,
-                            "area_ha": round(area, 2), "finca": cerca[0] if dkm < 5 else None, "dist_finca_km": round(dkm, 1),
-                            "rings": [[[round(p[1], 6), round(p[0], 6)] for p in r] for r in poly]})
-    return out
+            feats = []
+        for ft in feats:
+            pr, g = ft.get("properties") or {}, ft.get("geometry") or {}
+            polys = [g["coordinates"]] if g.get("type") == "Polygon" else g.get("coordinates", []) if g.get("type") == "MultiPolygon" else []
+            if not polys:
+                continue
+            cod = str(pr.get("lote", "")).strip()
+            m = medidas.get(cod.upper())
+            usados.add(cod.upper()) if m else None
+            ad = pr.get("area_dibujo_ha")
+            ae = m["area_ha"] if m else None
+            est = "sin_excel" if not m else ("revisar" if ae and ad and abs(ad - ae) / ae > 0.10 else "ok")
+            ext = polys[0][0]
+            lon, lat = sum(p[0] for p in ext) / len(ext), sum(p[1] for p in ext) / len(ext)
+            cerca = min(FINCAS.items(), key=lambda kv: (kv[1][0] - lat) ** 2 + ((kv[1][1] - lon) * math.cos(math.radians(lat))) ** 2)
+            mapa.append({"lote": cod, "archivo": pr.get("archivo"), "nombre_shp": pr.get("nombre_en_shapefile"),
+                         "hacienda": m["hacienda"] if m else cerca[0], "hacienda_fuente": "excel" if m else "deducida por cercanía",
+                         "area_excel": ae, "area_dibujo": ad, "estado": est,
+                         "polys": [[[[round(p[1], 6), round(p[0], 6)] for p in ring] for ring in poly] for poly in polys]})
+    tabla = [{"lote": v["lote"], "hacienda": v["hacienda"], "area_ha": v["area_ha"], "en_mapa": k in usados} for k, v in medidas.items()]
+    tabla.sort(key=lambda r: (r["hacienda"], r["lote"].upper().zfill(6) if not r["lote"][:1].isdigit() else r["lote"].upper()))
+    return {"mapa": mapa, "tabla": tabla}
 
 
 def tipico_diurno(serie, dias=30, ventana=0):
@@ -472,7 +487,8 @@ svg{width:100%;height:auto;display:block}.leaflet-container svg{width:auto;heigh
 .rain .ft{padding:9px 14px;font-size:12px;opacity:.85}
 #mapa,#mlotes{height:540px;border-radius:4px;margin-top:8px}
 #vistas{margin-top:12px}
-.leaflet-tooltip.lt{background:#000a;color:#fff;border:0;font-weight:700;box-shadow:none;padding:2px 7px}.leaflet-tooltip.lt::before{display:none}
+.leaflet-tooltip.lt{background:#000a;color:#fff;border:0;font-weight:700;font-size:12px;box-shadow:none;padding:1px 5px}.leaflet-tooltip.lt::before{display:none}.sinlt .leaflet-tooltip.lt{display:none}
+.ltab{max-height:420px;overflow:auto;margin:0 12px}.ltab table{width:100%;border-collapse:collapse}.ltab th{position:sticky;top:0;background:#1b2430;color:#fff}.ltab td,.ltab th{padding:6px 8px;text-align:left}.ltab tr.go{cursor:pointer}.ltab tr.go:hover{background:#eef4fb}.chipl{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px -1px 10px}
 #tabs{margin:20px 12px 0;gap:0;padding:3px;background:#dfe5ee;border-radius:10px;max-width:420px}
 #tabs button{padding:7px 10px;font-size:14px;font-weight:600;border-radius:8px;box-shadow:none;background:transparent;color:#4a5a70}
 #tabs button.on{background:#fff;color:#1f6fd1;box-shadow:0 1px 3px #0003}
@@ -517,10 +533,13 @@ p.meta{margin:8px 12px}
 </div>
 <div id=vlotes hidden>
 <section><h2>Lotes</h2>
-<div class=meta>Mapa para navegar por las haciendas y sus lotes. Toca un lote para ver sus datos.</div>
+<div class=meta>Mapa para navegar por las haciendas y sus lotes. Toca un lote para ver sus datos. Hacienda y área salen del Excel de medidas.</div>
 <div class=mctl id=lctl></div>
 <div id=linfo class=meta></div>
-<div id=mlotes></div></section>
+<div id=mlotes></div><div id=lley class=meta></div></section>
+<section><h2>Medidas de los lotes (Excel)</h2>
+<div class=mctl><select id=lthac></select><input id=ltq placeholder="Buscar lote…"><span id=ltn class=meta></span></div>
+<div id=lttab class=ltab></div></section>
 </div>
 </main>
 <script>
@@ -690,7 +709,7 @@ function renderMapa(){
     `<br>Blanco en el Excel = no llovió (0 mm) · «-» = sin lectura · día sin fila = no llovió. Último día cargado: ${dl(M.ultimo_dia)}.`;
   $('mavisos').innerHTML=(M.avisos||[]).map(a=>`<div class=warn>Fila ${a.fila_excel} del Excel tiene la fecha <b>${a.fecha_en_excel}</b>, que está en el futuro: no se usó y no se corrigió por mi cuenta. ${a.dias_inciertos?'Los días '+a.dias_inciertos.split(';').map(dl).join(', ')+' quedan como «sin confirmar», no como 0 mm. ':''}Corrige esa fecha en Precipitaciones.xlsx y se arregla sola.</div>`).join('');
 }
-let LMAP=null,LCAPA=null,LFIT=false;
+let LMAP=null,LCAPA=null,LFIT=false,LPOLY={};
 function vista(v){
   $('vclima').hidden=v!=='clima';$('vlotes').hidden=v!=='lotes';
   $('vb_clima').className=v==='clima'?'on':'';$('vb_lotes').className=v==='lotes'?'on':'';
@@ -703,29 +722,44 @@ function renderLotes(){
   if(!LMAP){
     const calles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
     const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imágenes © Esri'});
-    LMAP=L.map('mlotes',{layers:[sat]});L.control.layers({'Satélite':sat,'Calles':calles}).addTo(LMAP);L.control.scale({imperial:false}).addTo(LMAP);
+    LMAP=L.map('mlotes',{layers:[sat]});L.control.layers({'Satélite':sat,'Calles':calles}).addTo(LMAP);L.control.scale({imperial:false}).addTo(LMAP);LMAP.on('zoomend',()=>LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14));
     const ps=Object.values(fc);
     if(ps.length)LMAP.fitBounds(ps,{padding:[60,60],maxZoom:14});else LMAP.setView([4.82,-74.82],11);
     Object.entries(fc).forEach(([n,c])=>L.marker(c).bindTooltip('Hacienda '+n,{permanent:true,direction:'top'}).addTo(LMAP));
     $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lbl>Ir a los lotes</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
     $('lall').onclick=()=>{const q=Object.values(fc);if(q.length)LMAP.fitBounds(q,{padding:[60,60],maxZoom:14})};
-    $('lbl').onclick=()=>{const t=((D&&D.lotes)||[]).reduce((a,l)=>a.concat(l.rings[0]),[]);if(t.length)LMAP.fitBounds(t,{padding:[40,40],maxZoom:17,animate:false});LCAPA&&LCAPA.eachLayer(l=>l.redraw&&l.redraw())};
+    $('lbl').onclick=()=>{if(LCAPA&&LCAPA.getLayers().length){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LCAPA.eachLayer(l=>l.redraw&&l.redraw())}};
     $('lctl').querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>LMAP.flyTo(fc[b.dataset.f],16));
   }
-  // lotes (límites cargados desde archivo)
+  // lotes: geometría + medidas del Excel
   LMAP.invalidateSize({animate:false});
-  if(LCAPA)LCAPA.remove();LCAPA=L.layerGroup().addTo(LMAP);
-  const LT=(D&&D.lotes)||[];let all=[];
+  if(LCAPA)LCAPA.remove();LCAPA=L.featureGroup().addTo(LMAP);LPOLY={};
+  const LD=(D&&D.lotes)||{mapa:[],tabla:[]},LT=LD.mapa||[],TB=LD.tabla||[];
+  const COL={ok:'#ffd43b',revisar:'#ff922b',sin_excel:'#74c0fc'};
   LT.forEach(l=>{
-    const pg=L.polygon(l.rings,{color:'#ffd43b',weight:2.5,fillColor:'#ffd43b',fillOpacity:.18});
-    pg.bindTooltip(l.nombre,{permanent:true,direction:'center',className:'lt'});
-    pg.bindPopup(`<div style="font-size:13px;line-height:1.5;text-align:left"><b style="font-size:15px">${l.nombre}</b><br><b>Área:</b> ≈ ${nf(l.area_ha,2)} ha <span style="color:#666">(calculada del dibujo)</span><br><b>Hacienda:</b> ${l.finca?l.finca+' <span style="color:#666">(deducida por cercanía, a '+nf(l.dist_finca_km,1)+' km)</span>':'–'}<br><b>Nombre en el archivo:</b> ${l.nombre_archivo||'–'}<br><b>Archivo:</b> ${l.archivo}</div>`,{maxWidth:300});
-    pg.addTo(LCAPA);all=all.concat(l.rings[0]);
-  });
-  $('linfo').innerHTML=LT.length?`${LT.length} polígono${LT.length===1?'':'s'} cargado${LT.length===1?'':'s'} · área total ≈ ${nf(LT.reduce((a,l)=>a+l.area_ha,0),1)} ha (calculada del dibujo). El archivo no trae nombres de lote, por eso se rotulan «Polígono N».`:'Aún no hay lotes cargados.';
-  if(LT.length&&!LFIT){LMAP.fitBounds(all,{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
+    const c=COL[l.estado]||COL.ok;
+    const pg=L.polygon(l.polys,{color:c,weight:2.5,fillColor:c,fillOpacity:.2});
+    pg.bindTooltip(l.lote,{permanent:true,direction:'center',className:'lt'});
+    const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 10 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
+    pg.bindPopup('<div style="font-size:13px;line-height:1.55;text-align:left"><b style="font-size:15px">Lote '+l.lote+'</b><br><b>Hacienda:</b> '+l.hacienda+' <span style="color:#666">('+l.hacienda_fuente+')</span><br><b>Área (Excel):</b> '+(l.area_excel==null?'–':nf(l.area_excel,2)+' ha')+'<br><b>Área del dibujo:</b> '+(l.area_dibujo==null?'–':nf(l.area_dibujo,2)+' ha')+' <span style="color:#666">(solo verificación)</span>'+av+'<br><span style="color:#666">Archivo: '+(l.archivo||'–')+'</span></div>',{maxWidth:300});
+    pg.addTo(LCAPA);LPOLY[l.lote]=pg});
+  const hs=[...new Set(TB.map(r=>r.hacienda))].sort();
+  const tot=h=>{const x=TB.filter(r=>r.hacienda===h);return x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha'};
+  $('linfo').innerHTML=(LT.length?LT.length+' lotes dibujados':'Sin lotes dibujados')+(TB.length?' de '+TB.length+' en el Excel de medidas · '+hs.map(h=>'<b>'+h+'</b>: '+tot(h)).join(' · ')+' (según Excel).':'.');
+  $('lley').innerHTML=LT.length?'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 10 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel. Las etiquetas aparecen al acercar el mapa.':'';
+  LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14);
+  if(LT.length&&!LFIT){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
-  const bl=$('lbl');if(bl)bl.style.display=LT.length?'':'none'}
+  const bl=$('lbl');if(bl)bl.style.display=LT.length?'':'none';
+  // tabla de medidas
+  const sel=$('lthac');if(sel&&!sel.dataset.ok){sel.dataset.ok=1;sel.innerHTML='<option value="">Todas las haciendas</option>'+hs.map(h=>'<option>'+h+'</option>').join('');sel.onchange=pintaTabla;$('ltq').oninput=pintaTabla}
+  pintaTabla()}
+function pintaTabla(){
+  const TB=((D&&D.lotes)||{}).tabla||[],h=$('lthac').value,q=$('ltq').value.trim().toUpperCase();
+  const x=TB.filter(r=>(!h||r.hacienda===h)&&(!q||r.lote.toUpperCase().includes(q)));
+  $('ltn').textContent=x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha';
+  $('lttab').innerHTML='<table><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>En el mapa</th></tr>'+x.map(r=>`<tr class="${r.en_mapa?'go':''}" ${r.en_mapa?`onclick="irLote('${r.lote}')"`:''}><td><b>${r.lote}</b></td><td>${r.hacienda}</td><td>${nf(r.area_ha,2)}</td><td>${r.en_mapa?'✔ ver':'–'}</td></tr>`).join('')+'</table>'}
+function irLote(c){const pg=LPOLY[c];if(!pg||!LMAP)return;$('mlotes').scrollIntoView({behavior:'smooth',block:'center'});LMAP.fitBounds(pg.getBounds(),{padding:[60,60],maxZoom:17,animate:false});setTimeout(()=>pg.openPopup(),150)}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
 cargar().then(()=>{if(location.hash==='#lotes')vista('lotes')});setInterval(cargar,300000);
 </script></html>'''
