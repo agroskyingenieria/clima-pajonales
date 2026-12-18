@@ -185,6 +185,63 @@ def _area_ha(anillo):
     return abs(a) / 2 / 10000
 
 
+def seguimiento():
+    """Estado de preparación/siembra por lote desde data/Seguimiento_Lotes.xlsx (hoja 'Datos').
+    Categorías (se calculan solo con lo que trae el Excel; nada se estima):
+      sembrado (Estado siembra = Sembrado o con Fecha siembra) · entregado (Estado preparación = Entregado)
+      · pendiente por rango de días desde la recolección (Estado preparación = Tamo) · en_proceso · sin_fecha.
+    Los días salen de 'Fecha de recolección' (o de 'Dias depues de recolectado' si solo viene ese número)."""
+    f = DATOS / "Seguimiento_Lotes.xlsx"
+    if not f.exists():
+        return {}
+    try:
+        d = pd.read_excel(f, sheet_name="Datos", header=1)
+    except Exception as e:  # noqa: BLE001
+        print(f"[seguimiento] AVISO: no se pudo leer {f.name}: {e}")
+        return {}
+    d.columns = [str(c).strip() for c in d.columns]
+    hoy = _ahora().date()
+    def col(*ns):
+        for c in d.columns:
+            if any(c.lower().startswith(n) for n in ns):
+                return c
+        return None
+    c_lote, c_fin, c_rec, c_dias, c_est, c_obs = col("lote"), col("finca"), col("fecha de recol"), col("dias"), col("estado prep"), col("observ")
+    c_ests, c_fs, c_area = col("estado siembra"), col("fecha siembra"), col("área", "area")
+    out = {}
+    for _, r in d.iterrows():
+        lote = str(r[c_lote]).strip() if pd.notna(r[c_lote]) else ""
+        if not lote or lote.lower() == "nan":
+            continue
+        if lote.endswith(".0") and lote[:-2].isdigit():
+            lote = lote[:-2]
+        est = str(r[c_est]).strip() if c_est and pd.notna(r[c_est]) else ""
+        ests = str(r[c_ests]).strip() if c_ests and pd.notna(r[c_ests]) else ""
+        fs = pd.to_datetime(r[c_fs], errors="coerce") if c_fs else pd.NaT
+        fr = pd.to_datetime(r[c_rec], errors="coerce") if c_rec else pd.NaT
+        dias = None
+        if pd.notna(fr):
+            dias = (hoy - fr.date()).days
+        elif c_dias and pd.notna(r[c_dias]) and _num(r[c_dias]) is not None:
+            dias = int(_num(r[c_dias]))
+        if ests.lower().startswith("sembr") or pd.notna(fs):
+            cat, dias = "sembrado", ((hoy - fs.date()).days if pd.notna(fs) else None)
+        elif est.lower() == "entregado":
+            cat = "entregado"
+        elif est.lower() == "tamo":
+            cat = "sin_fecha" if dias is None else "p30" if dias <= 30 else "p60" if dias <= 60 else "p90" if dias <= 90 else "p120" if dias <= 120 else "p120m"
+        elif est.lower() == "en proceso":
+            cat = "en_proceso"
+        else:
+            cat = "sin_estado"
+        reg = {"finca": str(r[c_fin]).strip() if c_fin and pd.notna(r[c_fin]) else None, "estado_prep": est or None, "estado_siembra": ests or None,
+               "area": _num(r[c_area]) if c_area else None, "dias": dias, "cat": cat,
+               "obs": str(r[c_obs]).strip() if c_obs and pd.notna(r[c_obs]) else None,
+               "rec": fr.strftime("%Y-%m-%d") if pd.notna(fr) else None, "siembra": fs.strftime("%Y-%m-%d") if pd.notna(fs) else None}
+        out.setdefault(lote.upper(), []).append(reg)
+    return out
+
+
 def lotes():
     """Lotes: geometría de data/lotes_geometria.geojson (WGS84) + medidas de data/Medidas_lotes.xlsx (LOTE, HACIENDA, AREA).
     El área y la hacienda que se muestran son las del Excel. El área del dibujo se calcula solo como verificación.
@@ -202,6 +259,7 @@ def lotes():
                     medidas[cod.upper()] = {"lote": cod, "hacienda": str(r.HACIENDA).strip().title(), "area_ha": _num(r.AREA)}
         except Exception as e:  # noqa: BLE001
             print(f"[lotes] AVISO: no se pudo leer {xl.name}: {e}")
+    seg = seguimiento()
     mapa, usados = [], set()
     if gj.exists():
         try:
@@ -224,11 +282,13 @@ def lotes():
             cerca = min(FINCAS.items(), key=lambda kv: (kv[1][0] - lat) ** 2 + ((kv[1][1] - lon) * math.cos(math.radians(lat))) ** 2)
             mapa.append({"lote": cod, "archivo": pr.get("archivo"), "nombre_shp": pr.get("nombre_en_shapefile"),
                          "hacienda": m["hacienda"] if m else ("Triunfo" if "TRIUNFO" in str(pr.get("grupo","")).upper() else "Pajonales"), "hacienda_fuente": "Excel" if m else "según la carpeta del archivo cargado", "grupo": pr.get("grupo"),
-                         "area_excel": ae, "area_dibujo": ad, "estado": est,
+                         "area_excel": ae, "area_dibujo": ad, "estado": est, "seg": seg.get(cod.upper()),
                          "polys": [[[[round(p[1], 6), round(p[0], 6)] for p in ring] for ring in poly] for poly in polys]})
     tabla = [{"lote": v["lote"], "hacienda": v["hacienda"], "area_ha": v["area_ha"], "en_mapa": k in usados} for k, v in medidas.items()]
     tabla.sort(key=lambda r: (r["hacienda"], r["lote"].upper().zfill(6) if not r["lote"][:1].isdigit() else r["lote"].upper()))
-    return {"mapa": mapa, "tabla": tabla}
+    en_mapa = {m["lote"].upper() for m in mapa}
+    seg_sin_dibujo = sorted(k for k in seg if k not in en_mapa)
+    return {"mapa": mapa, "tabla": tabla, "seg_sin_dibujo": seg_sin_dibujo, "seg_total": sum(len(v) for v in seg.values())}
 
 
 def tipico_diurno(serie, dias=30, ventana=0):
@@ -709,7 +769,7 @@ function renderMapa(){
     `<br>Blanco en el Excel = no llovió (0 mm) · «-» = sin lectura · día sin fila = no llovió. Último día cargado: ${dl(M.ultimo_dia)}.`;
   $('mavisos').innerHTML=(M.avisos||[]).map(a=>`<div class=warn>Fila ${a.fila_excel} del Excel tiene la fecha <b>${a.fecha_en_excel}</b>, que está en el futuro: no se usó y no se corrigió por mi cuenta. ${a.dias_inciertos?'Los días '+a.dias_inciertos.split(';').map(dl).join(', ')+' quedan como «sin confirmar», no como 0 mm. ':''}Corrige esa fecha en Precipitaciones.xlsx y se arregla sola.</div>`).join('');
 }
-let LMAP=null,LCAPA=null,LFIT=false,LPOLY={};
+let LMAP=null,LCAPA=null,LFIT=false,LPOLY={},LMODO='est';
 function vista(v){
   $('vclima').hidden=v!=='clima';$('vlotes').hidden=v!=='lotes';
   $('vb_clima').className=v==='clima'?'on':'';$('vb_lotes').className=v==='lotes'?'on':'';
@@ -726,7 +786,8 @@ function renderLotes(){
     const ps=Object.values(fc);
     if(ps.length)LMAP.fitBounds(ps,{padding:[60,60],maxZoom:14});else LMAP.setView([4.82,-74.82],11);
     Object.entries(fc).forEach(([n,c])=>L.marker(c).bindTooltip('Hacienda '+n,{permanent:true,direction:'top'}).addTo(LMAP));
-    $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lbl>Ir a los lotes</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
+    $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lbl>Ir a los lotes</button><button id=lmod>Colores: estado de preparación</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
+    $('lmod').onclick=()=>{LMODO=LMODO==='est'?'ver':'est';$('lmod').textContent=LMODO==='est'?'Colores: estado de preparación':'Colores: Excel vs dibujo';renderLotes()};
     $('lall').onclick=()=>{const q=Object.values(fc);if(q.length)LMAP.fitBounds(q,{padding:[60,60],maxZoom:14})};
     $('lbl').onclick=()=>{if(LCAPA&&LCAPA.getLayers().length){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LCAPA.eachLayer(l=>l.redraw&&l.redraw())}};
     $('lctl').querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>LMAP.flyTo(fc[b.dataset.f],16));
@@ -736,17 +797,22 @@ function renderLotes(){
   if(LCAPA)LCAPA.remove();LCAPA=L.featureGroup().addTo(LMAP);LPOLY={};
   const LD=(D&&D.lotes)||{mapa:[],tabla:[]},LT=LD.mapa||[],TB=LD.tabla||[];
   const COL={ok:'#ffd43b',revisar:'#ff922b',sin_excel:'#74c0fc'};
+  const SC={sembrado:['#1c7ed6','Sembrado'],entregado:['#40c057','Entregado (preparación)'],p30:['#ffd43b','Pendiente · hasta 30 días'],p60:['#ffb62e','Pendiente · 31 a 60 días'],p90:['#fd7e14','Pendiente · 61 a 90 días'],p120:['#8f9b2a','Pendiente · 91 a 120 días'],p120m:['#1b5e20','Pendiente · más de 120 días'],en_proceso:['#9775fa','En proceso de preparación'],sin_fecha:['#868e96','Pendiente · sin fecha de recolección en el Excel'],sin_estado:['#ced4da','Estado no reconocido'],nada:['#e9ecef','Sin registro en el seguimiento']};
+  const cnt={};
   LT.forEach(l=>{
-    const c=COL[l.estado]||COL.ok;
-    const pg=L.polygon(l.polys,{color:c,weight:2.5,fillColor:c,fillOpacity:.2});
-    pg.bindTooltip(l.lote,{permanent:true,direction:'center',className:'lt'});
+    const sg=l.seg&&l.seg.length?l.seg[0]:null,cat=sg?sg.cat:'nada';cnt[cat]=(cnt[cat]||0)+1;
+    const c=LMODO==='est'?SC[cat][0]:(COL[l.estado]||COL.ok);
+    const pg=L.polygon(l.polys,{color:LMODO==='est'&&cat==='nada'?'#868e96':c,weight:LMODO==='est'&&cat==='nada'?1.2:2.5,fillColor:c,fillOpacity:LMODO==='est'?(cat==='nada'?.12:.5):.2});
+    const dtxt=sg&&sg.dias!=null?(cat==='sembrado'?sg.dias+' d de sembrado':sg.dias+' d tras recolección'):null;
+    pg.bindTooltip(l.lote+(sg&&sg.dias!=null?' · '+sg.dias+' d':''),{permanent:true,direction:'center',className:'lt'});
     const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 20 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
-    pg.bindPopup('<div style="font-size:13px;line-height:1.55;text-align:left"><b style="font-size:15px">Lote '+l.lote+'</b><br><b>Hacienda:</b> '+l.hacienda+' <span style="color:#666">('+l.hacienda_fuente+')</span><br><b>Área (Excel):</b> '+(l.area_excel==null?'–':nf(l.area_excel,2)+' ha')+'<br><b>Área del dibujo:</b> '+(l.area_dibujo==null?'–':nf(l.area_dibujo,2)+' ha')+' <span style="color:#666">(solo verificación)</span>'+av+'<br><span style="color:#666">Archivo: '+(l.archivo||'–')+'</span></div>',{maxWidth:300});
+    const sgh=(l.seg||[]).map(x=>'<div style="margin-top:4px;padding-top:4px;border-top:1px solid #ddd"><b>Estado:</b> <span style="color:'+SC[x.cat][0]+'">■</span> '+SC[x.cat][1]+(x.estado_prep?' <span style="color:#666">('+x.estado_prep+')</span>':'')+(x.dias!=null?'<br><b>Días:</b> '+x.dias+(x.cat==='sembrado'?' desde la siembra':' desde la recolección'):'')+(x.rec?'<br><b>Recolección:</b> '+x.rec:'')+(x.siembra?'<br><b>Siembra:</b> '+x.siembra:'')+(x.obs?'<br><b>Obs.:</b> '+x.obs:'')+'</div>').join('')+((l.seg||[]).length>1?'<div style="color:#d9480f;margin-top:4px">Este lote aparece '+l.seg.length+' veces en el seguimiento; el color usa la primera fila.</div>':'');
+    pg.bindPopup('<div style="font-size:13px;line-height:1.55;text-align:left"><b style="font-size:15px">Lote '+l.lote+'</b><br><b>Hacienda:</b> '+l.hacienda+' <span style="color:#666">('+l.hacienda_fuente+')</span><br><b>Área (Excel):</b> '+(l.area_excel==null?'–':nf(l.area_excel,2)+' ha')+'<br><b>Área del dibujo:</b> '+(l.area_dibujo==null?'–':nf(l.area_dibujo,2)+' ha')+' <span style="color:#666">(solo verificación)</span>'+av+(sgh||'<div style="margin-top:4px;color:#666">Sin fila en el seguimiento.</div>')+'</div>',{maxWidth:300});
     pg.addTo(LCAPA);LPOLY[l.lote]=pg});
   const hs=[...new Set(TB.map(r=>r.hacienda))].sort();
   const tot=h=>{const x=TB.filter(r=>r.hacienda===h);return x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha'};
   $('linfo').innerHTML=(LT.length?LT.length+' lotes dibujados':'Sin lotes dibujados')+(TB.length?' de '+TB.length+' en el Excel de medidas · '+hs.map(h=>'<b>'+h+'</b>: '+tot(h)).join(' · ')+' (según Excel).':'.');
-  $('lley').innerHTML=LT.length?'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 20 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel. Las etiquetas aparecen al acercar el mapa.':'';
+  $('lley').innerHTML=!LT.length?'':LMODO==='est'?'<div style="line-height:2">'+Object.keys(SC).filter(k=>cnt[k]).map(k=>'<span class=chipl style="background:'+SC[k][0]+'"></span>'+SC[k][1]+' <b>('+cnt[k]+')</b>').join(' ')+'</div><div>Los días se cuentan hasta hoy desde la fecha de recolección (o de siembra, en lotes sembrados). Se muestran junto al nombre del lote al acercar el mapa.'+(((LD.seg_sin_dibujo||[]).length)?' <b>Sin dibujo en el mapa:</b> '+LD.seg_sin_dibujo.join(', ')+'.':'')+'</div>':'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 20 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel.';
   LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14);
   if(LT.length&&!LFIT){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
