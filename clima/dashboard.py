@@ -360,7 +360,7 @@ def construir():
     hoy = ahora.date()
     datos = {"generado_local": ahora.strftime("%Y-%m-%d %H:%M"), "zona": ZONA,
              "fincas": list(FINCAS), "pronostico": pronostico(hoy), "lluvia_mes": lluvia_mes(hoy),
-             "davis": (dv := davis()), "lluvia_ahora": lluvia_ahora(), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "tipico_davis": tipico_diurno(davis_serie(horas=30 * 24), ventana=1), "tipico_ideam": tipico_diurno(ideam_serie(horas=30 * 24)), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
+             "davis": (dv := davis()), "lluvia_ahora": lluvia_ahora(), "estaciones": estado_estaciones(dv), "davis_serie": davis_serie(), "fincas_xy": {k: list(v) for k, v in FINCAS.items()}, "tipico_davis": tipico_diurno(davis_serie(horas=30 * 24), ventana=1), "tipico_ideam": tipico_diurno(ideam_serie(horas=30 * 24)), "ideam": {"nombre": "IDEAM Hacienda Pajonales", "serie": ideam_serie()},
              "ref_pluviometros": referencia_pluviometros(hoy)}
     datos["contexto_mes"] = contexto_mes(hoy, datos["lluvia_mes"])
     datos["calibracion"] = calibracion()
@@ -427,7 +427,10 @@ svg{width:100%;height:auto;display:block}.cols{display:block}
 .rain .r b{font:500 26px 'Oswald',sans-serif;text-transform:none}.rain .r b small{font-size:14px;margin-left:3px}
 .rains{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 4px}.rains .rain{margin:10px 8px 12px}
 .rain .ft{padding:9px 14px;font-size:12px;opacity:.85}
-#mapa{height:540px;border-radius:4px;margin-top:8px}
+#mapa,#mlotes{height:540px;border-radius:4px;margin-top:8px}
+#vistas{margin-top:12px}
+#vistas button{font-size:16px}
+@media(min-width:900px){#mlotes{height:calc(100vh - 230px);min-height:480px}}
 .mctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .mctl button,.mctl input,.mctl select{padding:8px 11px;border:1px solid var(--bd);border-radius:18px;background:#fff;font:14px 'Open Sans',sans-serif}
 .mctl button{cursor:pointer}
@@ -439,6 +442,8 @@ p.meta{margin:8px 12px}
 </style>
 <header><h1>Clima Pajonales</h1><small id=gen>Cargando…</small></header>
 <main>
+<div class=tabs id=vistas><button id=vb_clima class=on onclick="vista('clima')">Clima</button><button id=vb_lotes onclick="vista('lotes')">Lotes</button></div>
+<div id=vclima>
 <div class=tabs id=tabs></div>
 <div id=herow></div>
 <section class=dk><h2>Pronóstico de lluvia – próximos 7 días</h2>
@@ -462,6 +467,13 @@ p.meta{margin:8px 12px}
 <section><h2>¿Qué tan normal es este mes?</h2><div id=ctx></div></section>
 <section><h2>¿Acertó el pronóstico? (contra estaciones automáticas)</h2><div id=ver></div></section>
 <p class=meta>Pluviómetros manuales: solo referencia por zona e histórico (no validan el pronóstico). <a href="detalle.html">Ver tablas de detalle</a>. La página se actualiza sola cada 5 min.</p>
+</div>
+<div id=vlotes hidden>
+<section><h2>Lotes</h2>
+<div class=meta>Mapa para navegar por las haciendas. Aquí se irán cargando los lotes; por ahora es solo el mapa base (aún no hay lotes cargados).</div>
+<div class=mctl id=lctl></div>
+<div id=mlotes></div></section>
+</div>
 </main>
 <script>
 let D=null,F=null;
@@ -630,6 +642,28 @@ function renderMapa(){
     `<br>Blanco en el Excel = no llovió (0 mm) · «-» = sin lectura · día sin fila = no llovió. Último día cargado: ${dl(M.ultimo_dia)}.`;
   $('mavisos').innerHTML=(M.avisos||[]).map(a=>`<div class=warn>Fila ${a.fila_excel} del Excel tiene la fecha <b>${a.fecha_en_excel}</b>, que está en el futuro: no se usó y no se corrigió por mi cuenta. ${a.dias_inciertos?'Los días '+a.dias_inciertos.split(';').map(dl).join(', ')+' quedan como «sin confirmar», no como 0 mm. ':''}Corrige esa fecha en Precipitaciones.xlsx y se arregla sola.</div>`).join('');
 }
+let LMAP=null;
+function vista(v){
+  $('vclima').hidden=v!=='clima';$('vlotes').hidden=v!=='lotes';
+  $('vb_clima').className=v==='clima'?'on':'';$('vb_lotes').className=v==='lotes'?'on':'';
+  try{history.replaceState(null,'',v==='lotes'?'#lotes':location.pathname+location.search)}catch(e){}
+  if(v==='lotes')renderLotes();else if(MAP)setTimeout(()=>MAP.invalidateSize(),50)}
+function renderLotes(){
+  const el=$('mlotes');
+  if(typeof L==='undefined'){el.innerHTML='<p class=meta>No se pudo cargar el mapa (sin acceso a la librería de mapas).</p>';return}
+  const fc=(D&&(D.fincas_xy||(D.mapa&&D.mapa.fincas)))||{};
+  if(!LMAP){
+    const calles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+    const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imágenes © Esri'});
+    LMAP=L.map('mlotes',{layers:[sat]});L.control.layers({'Satélite':sat,'Calles':calles}).addTo(LMAP);L.control.scale({imperial:false}).addTo(LMAP);
+    const ps=Object.values(fc);
+    if(ps.length)LMAP.fitBounds(ps,{padding:[60,60],maxZoom:14});else LMAP.setView([4.82,-74.82],11);
+    Object.entries(fc).forEach(([n,c])=>L.marker(c).bindTooltip('Hacienda '+n,{permanent:true,direction:'top'}).addTo(LMAP));
+    $('lctl').innerHTML='<button id=lall>Ver todo</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
+    $('lall').onclick=()=>{const q=Object.values(fc);if(q.length)LMAP.fitBounds(q,{padding:[60,60],maxZoom:14})};
+    $('lctl').querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>LMAP.flyTo(fc[b.dataset.f],16));
+  }
+  setTimeout(()=>LMAP.invalidateSize(),50)}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
-cargar();setInterval(cargar,300000);
+cargar().then(()=>{if(location.hash==='#lotes')vista('lotes')});setInterval(cargar,300000);
 </script></html>'''
