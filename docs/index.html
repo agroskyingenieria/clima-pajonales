@@ -53,7 +53,7 @@ svg{width:100%;height:auto;display:block}.leaflet-container svg{width:auto;heigh
 #mapa,#mlotes{height:540px;border-radius:4px;margin-top:8px}
 #vistas{margin-top:12px}
 .leaflet-tooltip.lt{background:#000a;color:#fff;border:0;font-weight:700;font-size:12px;box-shadow:none;padding:1px 5px}.leaflet-tooltip.lt::before{display:none}.sinlt .leaflet-tooltip.lt{display:none}
-.ltab{max-height:420px;overflow:auto;margin:0 12px}.ltab table{width:100%;border-collapse:collapse}.ltab th{position:sticky;top:0;background:#1b2430;color:#fff}.ltab td,.ltab th{padding:6px 8px;text-align:left}.ltab tr.go{cursor:pointer}.ltab tr.go:hover{background:#eef4fb}.chipl{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px -1px 10px}
+.ltab{max-height:560px;font-size:12.5px;overflow:auto;margin:0 12px}.ltab table{width:100%;border-collapse:collapse}.ltab th{position:sticky;top:0;background:#1b2430;color:#fff}.ltab td,.ltab th{padding:6px 8px;text-align:left}.ltab tr.go{cursor:pointer}.ltab tr.go:hover{background:#eef4fb}.lwrap{display:block}.lside{margin:8px 0;font-size:13px;line-height:1.5}.lside .it{display:flex;gap:6px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #eee}.lside .it .chipl{margin:3px 0 0;flex:none}.lside .it small{color:#666;display:block}.lside h3{margin:0 0 6px;font-size:14px}@media(min-width:900px){.lwrap{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;align-items:start;margin:0 12px}.lwrap #mlotes{margin-top:8px}}.chipl{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px -1px 10px}
 #tabs{margin:20px 12px 0;gap:0;padding:3px;background:#dfe5ee;border-radius:10px;max-width:420px}
 #tabs button{padding:7px 10px;font-size:14px;font-weight:600;border-radius:8px;box-shadow:none;background:transparent;color:#4a5a70}
 #tabs button.on{background:#fff;color:#1f6fd1;box-shadow:0 1px 3px #0003}
@@ -100,9 +100,8 @@ p.meta{margin:8px 12px}
 <section><h2>Lotes</h2>
 <div class=meta>Mapa para navegar por las haciendas y sus lotes. Toca un lote para ver sus datos. Hacienda y área salen del Excel de medidas.</div>
 <div class=mctl id=lctl></div>
-<div id=linfo class=meta></div>
-<div id=mlotes></div><div id=lley class=meta></div></section>
-<section><h2>Medidas de los lotes (Excel)</h2>
+<div class=lwrap><div id=mlotes></div><div id=lley class=lside></div></div></section>
+<section><h2>Información de los lotes</h2>
 <div class=mctl><select id=lthac></select><input id=ltq placeholder="Buscar lote…"><span id=ltn class=meta></span></div>
 <div id=lttab class=ltab></div></section>
 </div>
@@ -337,9 +336,10 @@ function renderLotes(){
     pg.addTo(LCAPA);LPOLY[l.lote]=pg});
   const hs=[...new Set(TB.map(r=>r.hacienda))].sort();
   const tot=h=>{const x=TB.filter(r=>r.hacienda===h);return x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha'};
-  $('linfo').innerHTML=(LT.length?LT.length+' lotes dibujados':'Sin lotes dibujados')+(TB.length?' de '+TB.length+' en el Excel de medidas · '+hs.map(h=>'<b>'+h+'</b>: '+tot(h)).join(' · ')+' (según Excel).':'.');
   const TL=LMODO==='sie'?SIC:PC;
-  $('lley').innerHTML=!LT.length?'':LMODO!=='ver'?'<div style="line-height:2">'+Object.keys(TL).filter(k=>cnt[k]).map(k=>'<span class=chipl style="background:'+TL[k][0]+'"></span>'+TL[k][1]+' <b>('+cnt[k]+')</b>').join(' ')+'</div><div>'+(LMODO==='sie'?'Los días se cuentan hasta hoy desde la fecha de siembra.':'Lotes en preparación: días desde la recolección hasta hoy (cambian a diario); en lotes entregados, días de la recolección a la entrega (fijos). Los lotes sembrados van en azul.')+' Se muestran junto al nombre del lote al acercar el mapa.'+(((LD.seg_sin_dibujo||[]).length)?' <b>Sin dibujo en el mapa:</b> '+LD.seg_sin_dibujo.join(', ')+'.':'')+'</div>':'<span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden<span class=chipl style="background:#ff922b"></span>revisar (difieren &gt; 20 %)<span class=chipl style="background:#74c0fc"></span>sin medida en el Excel.';
+  const ha={};LT.forEach(l=>{const sg=l.seg&&l.seg.length?l.seg[0]:null;let c=sg?sg.cat:'nada';if(LMODO==='sie')c=sc(sg);const a=l.area_excel!=null?l.area_excel:(sg&&sg.area!=null?sg.area:0);ha[c]=(ha[c]||0)+a});
+  const nota=LMODO==='sie'?'Días desde la siembra hasta hoy.':'Días desde la recolección hasta hoy (cambian a diario); en lotes entregados, de la recolección a la entrega (fijos). Los lotes sembrados van en azul.';
+  $('lley').innerHTML=!LT.length?'':LMODO!=='ver'?'<h3>Convenciones</h3>'+Object.keys(TL).filter(k=>cnt[k]).map(k=>'<div class=it><span class=chipl style="background:'+TL[k][0]+'"></span><span>'+TL[k][1]+'<small><b>'+cnt[k]+'</b> lotes · <b>'+nf(ha[k]||0,1)+'</b> ha</small></span></div>').join('')+'<div style="margin-top:8px;color:#666">'+nota+'</div>'+(((LD.seg_sin_dibujo||[]).length)?'<div style="margin-top:6px"><b>Sin dibujo en el mapa:</b> '+LD.seg_sin_dibujo.join(', ')+'.</div>':''):'<h3>Convenciones</h3><div class=it><span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden</div><div class=it><span class=chipl style="background:#ff922b"></span>Revisar (difieren &gt; 20 %)</div><div class=it><span class=chipl style="background:#74c0fc"></span>Sin medida en el Excel</div>';
   LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14);
   if(LT.length&&!LFIT){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
@@ -351,7 +351,13 @@ function pintaTabla(){
   const TB=((D&&D.lotes)||{}).tabla||[],h=$('lthac').value,q=$('ltq').value.trim().toUpperCase();
   const x=TB.filter(r=>(!h||r.hacienda===h)&&(!q||r.lote.toUpperCase().includes(q)));
   $('ltn').textContent=x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha';
-  $('lttab').innerHTML='<table><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>En el mapa</th></tr>'+x.map(r=>`<tr class="${r.en_mapa?'go':''}" ${r.en_mapa?`onclick="irLote('${r.lote}')"`:''}><td><b>${r.lote}</b></td><td>${r.hacienda}</td><td>${nf(r.area_ha,2)}</td><td>${r.en_mapa?'✔ ver':'–'}</td></tr>`).join('')+'</table>'}
+  const fila=r=>{const g=r.seg||null,sem=g&&g.cat==='sembrado';
+    const est=!g?'–':sem?'Sembrado':(g.entregado?'Entregado':(g.labores&&g.labores.length?'En proceso':(g.estado_prep||'Tamo')));
+    const lab=!g?'–':sem?'–':(g.labores&&g.labores.length?g.labores.join(', '):'–');
+    const ul=!g||sem||g.entregado?'–':(g.ult_fecha||'–');
+    const d=!g||g.dias==null?'–':g.dias+(sem?' (siembra)':g.entregado?' (a la entrega)':'');
+    return `<tr class="${r.en_mapa?'go':''}" ${r.en_mapa?`onclick="irLote('${r.lote}')"`:''}><td><b>${r.lote}</b></td><td>${r.hacienda}</td><td>${nf(r.area_ha,2)}</td><td>${est}</td><td>${lab}</td><td>${ul}</td><td>${g&&g.rec||'–'}</td><td>${d}</td><td>${g&&g.siembra||'–'}</td><td>${g&&g.obs||''}</td></tr>`};
+  $('lttab').innerHTML='<table><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr>'+x.map(fila).join('')+'</table>'}
 function irLote(c){const pg=LPOLY[c];if(!pg||!LMAP)return;$('mlotes').scrollIntoView({behavior:'smooth',block:'center'});LMAP.fitBounds(pg.getBounds(),{padding:[60,60],maxZoom:17,animate:false});setTimeout(()=>pg.openPopup(),150)}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
 cargar().then(()=>{if(location.hash==='#lotes')vista('lotes')});setInterval(cargar,300000);
