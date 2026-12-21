@@ -189,14 +189,22 @@ def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
     ws = wb["Datos"]
     hdr = next(r for r in range(1, 6) if {"lote", "finca"} <= {str(ws.cell(r, c).value or "").strip().lower() for c in range(1, ws.max_column + 1)})
     cab = {str(ws.cell(hdr, c).value or "").strip().lower(): c for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value}
-    if "rastra 1/llanta 1" not in cab:
+    if not any(k.startswith("rastra 1/") for k in cab):
         _migrar(ws, hdr, cab)
         cab = {str(ws.cell(hdr, c).value or "").strip().lower(): c for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value}
         _resumen(wb)
         migrado = True
     else:
         migrado = False
-    C = lambda nombre: cab[nombre.lower()]
+    pref = {C_R1: ("rastra 1",), C_R2: ("rastra 2",), C_R3: ("rastra 3",), C_LAN: ("lanplane", "landplane"), C_CAB: ("caballoneo",)}
+
+    def C(nombre):  # tolera que el usuario renombre encabezados (p. ej. «Caballoneo/Láser / Tubo»)
+        for p_ in pref.get(nombre, (nombre.lower(),)):
+            for k, v in cab.items():
+                if k.startswith(p_):
+                    return v
+        raise KeyError(nombre)
+
     cprep = next(v for k, v in cab.items() if k.startswith("estado prep"))
     csie = next(v for k, v in cab.items() if k.startswith("estado siembra"))
     cfsie = next(v for k, v in cab.items() if k.startswith("fecha siembra"))
