@@ -259,10 +259,35 @@ def _resumen(wb):
                         rs.cell(r, c, v.replace(m.group(0), m.group(0) + f'+(Datos!$J${m.group(1)}:$J${m.group(2)}<>"")'))
 
 
+MESES = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6, "julio": 7, "agosto": 8, "septiembre": 9, "setiembre": 9,
+         "octubre": 10, "noviembre": 11, "diciembre": 12}
+
+
+def campana_num(siembra, inicio, mes_texto, siembras_lote, hoy) -> int:
+    """Campaña 1 o 2 DEL LOTE EN EL AÑO: 1 si es la primera siembra del lote en ese año, 2 si es la segunda (tope 2).
+    Año de referencia: el de la siembra; si aún no se siembra, el de la próxima vez que llega el «Mes siembra»
+    (a partir del inicio de la campaña; si no hay mes, el año del inicio). Cuenta las siembras de ARROZ del Consolidado de ese año anteriores a esta (siembras a menos de 60 días cuentan como una)."""
+    base = inicio or hoy
+    if siembra:
+        anio = siembra.year
+    else:
+        m = MESES.get(_norm(mes_texto)) if mes_texto else None
+        anio = (base.year if m >= base.month else base.year + 1) if m else base.year
+    corte = siembra or base
+    grupos = []  # siembras del mismo lote con menos de 60 días entre sí son UNA sola siembra (siembra por partes)
+    for d in sorted(siembras_lote):
+        if grupos and (d - grupos[-1][1]).days <= 60:
+            grupos[-1][1] = d
+        else:
+            grupos.append([d, d])
+    previas = [g for g in grupos if g[0].year == anio and g[0] < corte and not (siembra is not None and g[0] <= siembra <= g[1])]
+    return min(len(previas) + 1, 2)
+
+
 def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, siembras: dict | None = None, hoy: datetime | None = None):
     """Devuelve (bytes_nuevos | None si no hay cambios, resumen). Solo toca la hoja Datos (y las fórmulas de Resumen al migrar).
 
-    Campañas: cada lote tiene una fila por campaña (columna «Campaña» = AAAA-MM en que arrancó, tras la cosecha anterior).
+    Campañas: cada lote tiene una fila por campaña (columna «Campaña» = 1 si es la primera siembra del lote en el año, 2 si es la segunda).
     La fila vigente es la que no tiene «Campaña cerrada». Una campaña se cierra cuando el lote se cosecha DESPUÉS de sus
     labores/siembra; entonces se abre una fila nueva con «Fecha de recolección» = último tiquete de esa cosecha.
     Solo se asignan a la fila vigente las labores y la siembra posteriores a su fecha de recolección."""
@@ -300,6 +325,8 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
     crec = next(v for k, v in cab.items() if k.startswith("fecha de recol"))
     cdias = next(v for k, v in cab.items() if k.startswith("dias"))
     ccamp, ccerr = cab["campaña"], cab["campaña cerrada"]
+    cmes = next((v for k, v in cab.items() if k.startswith("mes siembra")), None)
+    ahora = hoy or datetime.now()
     laborcols = [C_R1, C_R2, C_R3, C_LAN, C_CAB]
     fecha = lambda c: c if isinstance(c, datetime) else None
     filas = {}
@@ -333,7 +360,7 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
         ws.cell(r, crec).number_format = "d-mmm"
         return r
 
-    lotes_proc = set(labores) | {l for l in filas if l in cosechas or l in siembras}
+    lotes_proc = set(labores) | set(filas)
     for lote in sorted(lotes_proc):
         lab = labores.get(lote, {})
         if lote not in filas:
@@ -355,9 +382,8 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
             fechas = [f for f in fechas if f]
             rec = fecha(ws.cell(r, crec).value)
             if hf and fechas and max(fechas) < hf and (rec is None or rec < hl):
-                if not str(ws.cell(r, ccamp).value or "").strip():
-                    base = rec or min(fechas)
-                    ws.cell(r, ccamp, base.strftime("%Y-%m"))
+                if not isinstance(ws.cell(r, ccamp).value, (int, float)):
+                    ws.cell(r, ccamp, campana_num(fecha(ws.cell(r, cfsie).value), rec or min(fechas), ws.cell(r, cmes).value if cmes else None, siembras.get(lote, []), ahora))
                 ws.cell(r, ccerr, "Sí")  # el lote se cosechó después de sus labores y siembra: campaña cerrada
                 cerradas.append(lote)
                 r2 = nueva_fila(lote, r)
@@ -403,11 +429,10 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
             rec = fecha(ws.cell(r, crec).value)
             fechas = [fecha(ws.cell(r, C(c)).value) for c in laborcols]
             fechas = [f for f in fechas if f]
-            if not str(ws.cell(r, ccamp).value or "").strip():
-                base = rec or (min(fechas) if fechas else None)
-                if base:
-                    ws.cell(r, ccamp, base.strftime("%Y-%m"))
-                    cambios += 1
+            num = campana_num(fecha(ws.cell(r, cfsie).value), rec or (min(fechas) if fechas else None), ws.cell(r, cmes).value if cmes else None, siembras.get(lote, []), ahora)
+            if ws.cell(r, ccamp).value != num:
+                ws.cell(r, ccamp, num).number_format = "0"
+                cambios += 1
             if rec and ws.cell(r, cdias).value in (None, ""):
                 ws.cell(r, cdias, f'=IF(E{r}="","",TODAY()-E{r})').number_format = "0"
                 cambios += 1

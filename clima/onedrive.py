@@ -19,7 +19,7 @@ import requests
 from .config import DATOS
 
 GRAPH = "https://graph.microsoft.com/v1.0"
-VERSION_ESTADO = 3  # súbelo para forzar un reproceso (p. ej. al cambiar el orden de las columnas)
+VERSION_ESTADO = 4  # súbelo para forzar un reproceso (p. ej. al cambiar el orden de las columnas)
 MARCA = DATOS / "onedrive_fuente.json"
 ARCHIVOS = [  # (variable de ruta, ruta por defecto, destino, hojas obligatorias, hojas a conservar o None = todas)
     ("MS_RUTA_PRECIP", "Pajonales/Lotes_2027/Precipitaciones.xlsx", DATOS / "Precipitaciones.xlsx", {"Precipitacion", "Ubicaciones"}, None),
