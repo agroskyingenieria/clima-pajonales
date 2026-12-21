@@ -23,6 +23,12 @@ jobs:
           WEATHERLINK_KEY_PAJONALES: ${{ secrets.WEATHERLINK_KEY_PAJONALES }}
           WEATHERLINK_SECRET_PAJONALES: ${{ secrets.WEATHERLINK_SECRET_PAJONALES }}
           GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          MS_TENANT_ID: ${{ secrets.MS_TENANT_ID }}
+          MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID }}
+          MS_CLIENT_SECRET: ${{ secrets.MS_CLIENT_SECRET }}
+          MS_USUARIO: ${{ secrets.MS_USUARIO }}
+          MS_RUTA_PRECIP: Pajonales/Lotes_2027/Precipitaciones.xlsx
+          MS_RUTA_SEGUIMIENTO: ${{ vars.MS_RUTA_SEGUIMIENTO }}
           CLIMA_CONTACTO: ${{ secrets.CLIMA_CONTACTO }}
       - name: Guardar datos y panel
         run: |
