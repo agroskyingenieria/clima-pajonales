@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: Aviso si falta la credencial
         if: env.ACTIVO != 'true'
-        run: echo "Faltan credenciales (GDRIVE_SA_JSON o MS_CLIENT_ID): no se sincroniza."
+        run: echo "Faltan credenciales (GDRIVE_SA_JSON o MS_CLIENT_ID), no se sincroniza."
       - uses: actions/checkout@v4
         if: env.ACTIVO == 'true'
       - uses: actions/setup-python@v5
