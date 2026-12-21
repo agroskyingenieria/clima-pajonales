@@ -22,7 +22,7 @@ GRAPH = "https://graph.microsoft.com/v1.0"
 MARCA = DATOS / "onedrive_fuente.json"
 ARCHIVOS = [  # (variable de ruta, ruta por defecto, destino, hojas obligatorias, hojas a conservar o None = todas)
     ("MS_RUTA_PRECIP", "Pajonales/Lotes_2027/Precipitaciones.xlsx", DATOS / "Precipitaciones.xlsx", {"Precipitacion", "Ubicaciones"}, None),
-    ("MS_RUTA_SEGUIMIENTO", "", DATOS / "Seguimiento_Lotes.xlsx", {"Datos"}, {"Datos"}),
+    ("MS_RUTA_SEGUIMIENTO", "Pajonales/Lotes_2027/Maquinaria/Estado_lotes.xlsx", DATOS / "Seguimiento_Lotes.xlsx", {"Datos"}, {"Datos"}),
 ]
 
 
@@ -48,6 +48,39 @@ def _solo_hojas(contenido: bytes, conservar: set) -> bytes:
     return out.getvalue()
 
 
+def _actualizar_estado(h: dict, usuario: str, marcas: dict) -> None:
+    """Escribe en Estado_lotes.xlsx (OneDrive) las labores del Reporte_Diario_Maq.xlsx. Requiere Files.ReadWrite.All."""
+    from . import estado_lotes
+    rrep = (os.environ.get("MS_RUTA_REPORTE") or "Pajonales/Lotes_2027/Maquinaria/Reporte_Diario_Maq.xlsx").strip("/")
+    rest = (os.environ.get("MS_RUTA_SEGUIMIENTO") or "Pajonales/Lotes_2027/Maquinaria/Estado_lotes.xlsx").strip("/")
+    b = lambda r: f"{GRAPH}/users/{quote(usuario)}/drive/root:/{quote(r)}"
+    mr = requests.get(b(rrep), headers=h, timeout=60)
+    if mr.status_code != 200:
+        raise RuntimeError(f"No se encontró el reporte «{rrep}» (HTTP {mr.status_code})")
+    huella = (mr.json().get("file", {}).get("hashes", {}) or {}).get("quickXorHash") or mr.json().get("eTag")
+    if huella and huella == marcas.get("reporte_diario", {}).get("huella"):
+        print("[estado_lotes] reporte sin cambios")
+        return
+    rep = requests.get(b(rrep) + ":/content", headers=h, timeout=300)
+    me = requests.get(b(rest), headers=h, timeout=60)
+    if rep.status_code != 200 or me.status_code != 200:
+        raise RuntimeError(f"Descarga fallida (reporte HTTP {rep.status_code}, estado HTTP {me.status_code})")
+    est = requests.get(b(rest) + ":/content", headers=h, timeout=120)
+    labores, con, sin = estado_lotes.labores_por_lote(rep.content)
+    nuevo, res = estado_lotes.aplicar(est.content, labores)
+    print(f"[estado_lotes] labores con lote {con}, sin lote {sin} (no asignadas); lotes en el reporte {len(labores)}; cambios {res['cambios']}; filas nuevas {res['nuevos']}")
+    if nuevo:
+        hoy = datetime.now(timezone.utc).strftime("%Y%m%d")
+        carpeta, nombre = rest.rsplit("/", 1)
+        resp = requests.put(f"{b(carpeta + '/Estado_lotes_respaldo_' + hoy + '.xlsx')}:/content?@microsoft.graph.conflictBehavior=fail",
+                            headers=h, data=est.content, timeout=120)  # copia de seguridad (una por día)
+        w = requests.put(b(rest) + ":/content", headers={**h, "If-Match": me.json().get("eTag", "*")}, data=nuevo, timeout=120)
+        if w.status_code not in (200, 201):
+            raise RuntimeError(f"No se pudo escribir Estado_lotes (HTTP {w.status_code}: {w.text[:200]}). Si está abierto en Excel o lo editaron a la vez, se reintenta en 15 min")
+        print("[estado_lotes] Estado_lotes.xlsx actualizado en OneDrive")
+    marcas["reporte_diario"] = {"huella": huella, "procesado_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
 def sincronizar() -> bool:
     """True si se descargó alguna versión nueva (hay que reprocesar)."""
     usuario = os.environ.get("MS_USUARIO", "").strip()
@@ -56,8 +89,12 @@ def sincronizar() -> bool:
     h = {"Authorization": f"Bearer {_token()}"}
     marcas = json.loads(MARCA.read_text()) if MARCA.exists() else {}
     hubo = False
+    try:
+        _actualizar_estado(h, usuario, marcas)
+    except Exception as e:  # el panel sigue con lo que ya tenga; el error queda en el log
+        print(f"[estado_lotes] ERROR, no se actualizó Estado_lotes: {e}")
     for var, defecto, destino, obligatorias, conservar in ARCHIVOS:
-        ruta = os.environ.get(var, defecto).strip().strip("/")
+        ruta = (os.environ.get(var) or defecto).strip().strip("/")
         if not ruta:
             continue
         base = f"{GRAPH}/users/{quote(usuario)}/drive/root:/{quote(ruta)}"
