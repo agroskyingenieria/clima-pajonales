@@ -271,6 +271,16 @@ def lotes():
                     medidas[cod.upper()] = {"lote": cod, "hacienda": str(r.HACIENDA).strip().title(), "area_ha": _num(r.AREA)}
         except Exception as e:  # noqa: BLE001
             print(f"[lotes] AVISO: no se pudo leer {xl.name}: {e}")
+    textura = {}
+    xs = DATOS / "Textura_suelo.xlsx"
+    if xs.exists():  # textura del suelo por lote (cruce exacto por código); por ahora solo se guarda en los datos, no se muestra
+        try:
+            for r in pd.read_excel(xs, sheet_name="Lotes", dtype={"Lote": str}).itertuples(index=False):
+                cod = str(r[0]).strip().upper()
+                if cod and cod != "NAN" and pd.notna(r[3]):
+                    textura[cod] = str(r[3]).strip()
+        except Exception as e:  # noqa: BLE001
+            print(f"[lotes] AVISO: no se pudo leer {xs.name}: {e}")
     seg = seguimiento()
     mapa, usados = [], set()
     if gj.exists():
@@ -294,9 +304,9 @@ def lotes():
             cerca = min(FINCAS.items(), key=lambda kv: (kv[1][0] - lat) ** 2 + ((kv[1][1] - lon) * math.cos(math.radians(lat))) ** 2)
             mapa.append({"lote": cod, "archivo": pr.get("archivo"), "nombre_shp": pr.get("nombre_en_shapefile"),
                          "hacienda": m["hacienda"] if m else ("Triunfo" if "TRIUNFO" in str(pr.get("grupo","")).upper() else "Pajonales"), "hacienda_fuente": "Excel" if m else "según la carpeta del archivo cargado", "grupo": pr.get("grupo"),
-                         "area_excel": ae, "area_dibujo": ad, "estado": est, "seg": seg.get(cod.upper()),
+                         "area_excel": ae, "area_dibujo": ad, "estado": est, "seg": seg.get(cod.upper()), "textura": textura.get(cod.upper()),
                          "polys": [[[[round(p[1], 6), round(p[0], 6)] for p in ring] for ring in poly] for poly in polys]})
-    tabla = [{"lote": v["lote"], "hacienda": v["hacienda"], "area_ha": v["area_ha"], "en_mapa": k in usados, "seg": (seg.get(v["lote"].upper()) or [None])[0]} for k, v in medidas.items()]
+    tabla = [{"lote": v["lote"], "hacienda": v["hacienda"], "area_ha": v["area_ha"], "en_mapa": k in usados, "textura": textura.get(k), "seg": (seg.get(v["lote"].upper()) or [None])[0]} for k, v in medidas.items()]
     tabla.sort(key=lambda r: (r["hacienda"], r["lote"].upper().zfill(6) if not r["lote"][:1].isdigit() else r["lote"].upper()))
     en_mapa = {m["lote"].upper() for m in mapa}
     seg_sin_dibujo = sorted(k for k in seg if k not in en_mapa)
@@ -560,7 +570,7 @@ svg{width:100%;height:auto;display:block}.leaflet-container svg{width:auto;heigh
 #mapa,#mlotes{height:540px;border-radius:4px;margin-top:8px}
 #vistas{margin-top:12px}
 .leaflet-tooltip.lt{background:#000a;color:#fff;border:0;font-weight:700;font-size:12px;box-shadow:none;padding:1px 5px}.leaflet-tooltip.lt::before{display:none}.sinlt .leaflet-tooltip.lt{display:none}
-.ltab{max-height:560px;font-size:12.5px;overflow:auto;margin:0 12px}.ltab table{width:100%;border-collapse:collapse}.ltab th{position:sticky;top:0;background:#1b2430;color:#fff}.ltab td,.ltab th{padding:6px 8px;text-align:left}.ltab tr.go{cursor:pointer}.ltab tr.go:hover{background:#eef4fb}.lwrap{display:block}.lside{margin:8px 0;font-size:13px;line-height:1.5}.lside .it{display:flex;gap:6px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #eee}.lside .it .chipl{margin:3px 0 0;flex:none}.lside .it small{color:#666;display:block}.lside h3{margin:0 0 6px;font-size:14px}@media(min-width:900px){.lwrap{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;align-items:start;margin:0 12px}.lwrap #mlotes{margin-top:8px}}.chipl{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px -1px 10px}
+.lbar{position:sticky;top:0;z-index:5;background:#fff;padding-bottom:6px;border-bottom:1px solid #e3e8ef}.lcard{display:flex;gap:10px;flex-wrap:wrap;margin:6px 12px 0}.lcard>div{background:#eef4fb;border-radius:8px;padding:6px 14px;min-width:120px}.lcard b{display:block;font-size:20px;color:#1b2430}.lcard span{font-size:12px;color:#556}.ltab{max-height:calc(100vh - 210px);min-height:300px;font-size:12.5px;overflow:auto;margin:0 12px}.ltab table{width:100%;border-collapse:collapse}.ltab th{position:sticky;top:0;z-index:2;background:#1b2430;color:#fff}.ltab td,.ltab th{padding:6px 8px;text-align:left}.ltab tr.go{cursor:pointer}.ltab tr.go:hover{background:#eef4fb}.lwrap{display:block}.lside{margin:8px 0;font-size:13px;line-height:1.5}.lside .it{display:flex;gap:6px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #eee}.lside .it .chipl{margin:3px 0 0;flex:none}.lside .it small{color:#666;display:block}.lside h3{margin:0 0 6px;font-size:14px}@media(min-width:900px){.lwrap{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px;align-items:start;margin:0 12px}.lwrap #mlotes{margin-top:8px}}.chipl{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px -1px 10px}
 #tabs{margin:20px 12px 0;gap:0;padding:3px;background:#dfe5ee;border-radius:10px;max-width:420px}
 #tabs button{padding:7px 10px;font-size:14px;font-weight:600;border-radius:8px;box-shadow:none;background:transparent;color:#4a5a70}
 #tabs button.on{background:#fff;color:#1f6fd1;box-shadow:0 1px 3px #0003}
@@ -609,7 +619,8 @@ p.meta{margin:8px 12px}
 <div class=mctl id=lctl></div>
 <div class=lwrap><div id=mlotes></div><div id=lley class=lside></div></div></section>
 <section><h2>Información de los lotes</h2>
-<div class=mctl><select id=lthac></select><input id=ltq placeholder="Buscar lote…"><span id=ltn class=meta></span></div>
+<div class=lbar><div class=mctl><select id=lthac></select><select id=lte><option value="">Todos los estados</option><option>Tamo</option><option>En proceso</option><option>Entregado</option><option>Sembrado</option><option>Sin registro</option></select><input id=ltq placeholder="Buscar lote…"></div>
+<div id=lcard class=lcard></div></div>
 <div id=lttab class=ltab></div></section>
 </div>
 </main>
@@ -852,19 +863,21 @@ function renderLotes(){
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
   const bl=$('lbl');if(bl)bl.style.display=LT.length?'':'none';
   // tabla de medidas
-  const sel=$('lthac');if(sel&&!sel.dataset.ok){sel.dataset.ok=1;sel.innerHTML='<option value="">Todas las haciendas</option>'+hs.map(h=>'<option>'+h+'</option>').join('');sel.onchange=pintaTabla;$('ltq').oninput=pintaTabla}
+  const sel=$('lthac');if(sel&&!sel.dataset.ok){sel.dataset.ok=1;sel.innerHTML='<option value="">Todas las haciendas</option>'+hs.map(h=>'<option>'+h+'</option>').join('');sel.onchange=pintaTabla;$('lte').onchange=pintaTabla;$('ltq').oninput=pintaTabla}
   pintaTabla()}
+function estadoLote(r){const g=r.seg||null;return !g?'Sin registro':g.cat==='sembrado'?'Sembrado':g.entregado?'Entregado':(g.labores&&g.labores.length?'En proceso':(g.estado_prep||'Tamo'))}
 function pintaTabla(){
-  const TB=((D&&D.lotes)||{}).tabla||[],h=$('lthac').value,q=$('ltq').value.trim().toUpperCase();
-  const x=TB.filter(r=>(!h||r.hacienda===h)&&(!q||r.lote.toUpperCase().includes(q)));
-  $('ltn').textContent=x.length+' lotes · '+nf(x.reduce((a,r)=>a+(r.area_ha||0),0),1)+' ha';
+  const TB=((D&&D.lotes)||{}).tabla||[],h=$('lthac').value,e=$('lte').value,q=$('ltq').value.trim().toUpperCase();
+  const x=TB.filter(r=>(!h||r.hacienda===h)&&(!e||estadoLote(r)===e)&&(!q||r.lote.toUpperCase().includes(q)));
+  const base=TB.filter(r=>!h||r.hacienda===h),ha=a=>a.reduce((t,r)=>t+(r.area_ha||0),0),sa=x.filter(r=>r.area_ha==null).length;
+  $('lcard').innerHTML='<div><b>'+nf(ha(x),1)+' ha</b><span>Área según los filtros'+(sa?' ('+sa+' sin área)':'')+'</span></div><div><b>'+x.length+'</b><span>Lotes</span></div><div><b>'+(ha(base)?nf(100*ha(x)/ha(base),1)+' %':'–')+'</b><span>del área de '+(h||'todas las fincas')+' ('+nf(ha(base),1)+' ha)</span></div>';
   const fila=r=>{const g=r.seg||null,sem=g&&g.cat==='sembrado';
-    const est=!g?'–':sem?'Sembrado':(g.entregado?'Entregado':(g.labores&&g.labores.length?'En proceso':(g.estado_prep||'Tamo')));
+    const est=estadoLote(r);
     const lab=!g?'–':sem?'–':(g.labores&&g.labores.length?g.labores.join(', '):'–');
     const ul=!g||sem||g.entregado?'–':(g.ult_fecha||'–');
     const d=!g||g.dias==null?'–':g.dias+(sem?' (siembra)':g.entregado?' (a la entrega)':'');
     return `<tr class="${r.en_mapa?'go':''}" ${r.en_mapa?`onclick="irLote('${r.lote}')"`:''}><td><b>${r.lote}</b></td><td>${r.hacienda}</td><td>${nf(r.area_ha,2)}</td><td>${est}</td><td>${lab}</td><td>${ul}</td><td>${g&&g.rec||'–'}</td><td>${d}</td><td>${g&&g.siembra||'–'}</td><td>${g&&g.obs||''}</td></tr>`};
-  $('lttab').innerHTML='<table><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr>'+x.map(fila).join('')+'</table>'}
+  $('lttab').innerHTML='<table><thead><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr></thead><tbody>'+x.map(fila).join('')+'</tbody></table>'}
 function irLote(c){const pg=LPOLY[c];if(!pg||!LMAP)return;$('mlotes').scrollIntoView({behavior:'smooth',block:'center'});LMAP.fitBounds(pg.getBounds(),{padding:[60,60],maxZoom:17,animate:false});setTimeout(()=>pg.openPopup(),150)}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
 cargar().then(()=>{if(location.hash==='#lotes')vista('lotes')});setInterval(cargar,300000);
