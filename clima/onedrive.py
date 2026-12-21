@@ -19,6 +19,7 @@ import requests
 from .config import DATOS
 
 GRAPH = "https://graph.microsoft.com/v1.0"
+VERSION_ESTADO = 2  # súbelo para forzar un reproceso (p. ej. al cambiar el orden de las columnas)
 MARCA = DATOS / "onedrive_fuente.json"
 ARCHIVOS = [  # (variable de ruta, ruta por defecto, destino, hojas obligatorias, hojas a conservar o None = todas)
     ("MS_RUTA_PRECIP", "Pajonales/Lotes_2027/Precipitaciones.xlsx", DATOS / "Precipitaciones.xlsx", {"Precipitacion", "Ubicaciones"}, None),
@@ -58,7 +59,8 @@ def _actualizar_estado(h: dict, usuario: str, marcas: dict) -> None:
     if mr.status_code != 200:
         raise RuntimeError(f"No se encontró el reporte «{rrep}» (HTTP {mr.status_code})")
     huella = (mr.json().get("file", {}).get("hashes", {}) or {}).get("quickXorHash") or mr.json().get("eTag")
-    if huella and huella == marcas.get("reporte_diario", {}).get("huella"):
+    prev = marcas.get("reporte_diario", {})
+    if huella and huella == prev.get("huella") and prev.get("version") == VERSION_ESTADO:
         print("[estado_lotes] reporte sin cambios")
         return
     rep = requests.get(b(rrep) + ":/content", headers=h, timeout=300)
@@ -70,15 +72,12 @@ def _actualizar_estado(h: dict, usuario: str, marcas: dict) -> None:
     nuevo, res = estado_lotes.aplicar(est.content, labores)
     print(f"[estado_lotes] labores con lote {con}, sin lote {sin} (no asignadas); lotes en el reporte {len(labores)}; cambios {res['cambios']}; filas nuevas {res['nuevos']}")
     if nuevo:
-        hoy = datetime.now(timezone.utc).strftime("%Y%m%d")
         carpeta, nombre = rest.rsplit("/", 1)
-        resp = requests.put(f"{b(carpeta + '/Estado_lotes_respaldo_' + hoy + '.xlsx')}:/content?@microsoft.graph.conflictBehavior=fail",
-                            headers=h, data=est.content, timeout=120)  # copia de seguridad (una por día)
         w = requests.put(b(rest) + ":/content", headers={**h, "If-Match": me.json().get("eTag", "*")}, data=nuevo, timeout=120)
         if w.status_code not in (200, 201):
             raise RuntimeError(f"No se pudo escribir Estado_lotes (HTTP {w.status_code}: {w.text[:200]}). Si está abierto en Excel o lo editaron a la vez, se reintenta en 15 min")
         print("[estado_lotes] Estado_lotes.xlsx actualizado en OneDrive")
-    marcas["reporte_diario"] = {"huella": huella, "procesado_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    marcas["reporte_diario"] = {"huella": huella, "version": VERSION_ESTADO, "procesado_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def sincronizar() -> bool:

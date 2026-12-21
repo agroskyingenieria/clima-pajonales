@@ -22,11 +22,12 @@ from copy import copy
 
 import pandas as pd
 import openpyxl
+from openpyxl.styles.cell_style import StyleArray
 from .config import DATOS
 
-NUEVAS = ["Nivelación láser", "Pase de tubo", "Pase llanta 3"]
-ENTREGA = ["Caballoneada", "Nivelación láser", "Pase de tubo", "Pase llanta 3"]
-PROCESO = ["Rastra 1", "Rastra 2", "Landplane"]
+C_R1, C_R2, C_R3, C_LAN, C_CAB = "Rastra 1/Llanta 1", "Rastra 2/Llanta 2", "Rastra 3", "LanPlane", "Caballoneo/Láser"
+ENTREGA = [C_CAB]
+PROCESO = [C_R1, C_R2, C_R3, C_LAN]
 RANGO = {"Tamo": 0, "En proceso": 1, "Entregado": 2}
 
 
@@ -38,20 +39,19 @@ def _norm(s) -> str:
 
 def columna_de(sub) -> str | None:
     s = _norm(sub)
+    m = re.match(r"pase.*llanta\s*(\d)", s)
+    if m:
+        return {"1": C_R1, "2": C_R2}.get(m.group(1), C_CAB)
     if s.startswith("rastra 1"):
-        return "Rastra 1"
+        return C_R1
     if s.startswith("rastra 2"):
-        return "Rastra 2"
+        return C_R2
+    if s.startswith("rastra 3"):
+        return C_R3
     if s.startswith("nivelacion landplane"):
-        return "Landplane"
-    if s.startswith("caballoneo"):
-        return "Caballoneada"
-    if s.startswith("nivelacion laser"):
-        return "Nivelación láser"
-    if "tubo" in s and s.startswith("pase"):
-        return "Pase de tubo"
-    if re.match(r"pase.*llanta\s*3", s):
-        return "Pase llanta 3"
+        return C_LAN
+    if s.startswith("caballoneo") or s.startswith("nivelacion laser") or (s.startswith("pase") and "tubo" in s):
+        return C_CAB
     if s.startswith("siembra arroz"):
         return "SIEMBRA"
     return None
@@ -97,24 +97,105 @@ def _medidas() -> dict:
     return {str(r["LOTE"]).strip().upper(): (r.get("HACIENDA"), r.get("AREA")) for _, r in m.iterrows()}
 
 
+NUEVO_ORDEN = ["Mes siembra", "Finca", "Lote", "Área (ha)", "Fecha de recolección", "Dias depues de recolectado", "Estado preparación",
+               C_R1, C_R2, C_R3, C_LAN, C_CAB, "Observaciones", "Estado siembra", "Fecha siembra"]
+
+
+def _migrar(ws, hdr, cab):
+    """Deja la hoja Datos en el orden acordado; fusiona Caballoneada, Nivelación láser, Pase de tubo y Pase llanta 3 en «Caballoneo/Láser»."""
+    def col(*pref):
+        for k, v in cab.items():
+            if any(k.startswith(p) for p in pref):
+                return v
+        return None
+    org = {"mes siembra": col("mes siembra"), "finca": col("finca"), "lote": col("lote"), "área (ha)": col("área", "area"),
+           "fecha de recolección": col("fecha de recol"), "dias depues de recolectado": col("dias"), "estado preparación": col("estado prep"),
+           C_R1.lower(): col("rastra 1"), C_R2.lower(): col("rastra 2"), C_LAN.lower(): col("landplane", "lanplane"),
+           "observaciones": col("observ"), "estado siembra": col("estado siembra"), "fecha siembra": col("fecha siembra")}
+    cab_cols = [c for c in (col("caballoneada", "caballoneo"), col("nivelación láser", "nivelacion l"), col("pase de tubo"), col("pase llanta 3")) if c]
+    ancho = {c: ws.column_dimensions[openpyxl.utils.get_column_letter(c)].width for c in range(1, ws.max_column + 1)}
+    n0 = ws.max_column
+    instant = []
+    for r in range(hdr, ws.max_row + 1):
+        fila = {}
+        for c in range(1, n0 + 1):
+            x = ws.cell(r, c)
+            fila[c] = (x.value, copy(x._style))
+        instant.append((r, fila))
+    for r, fila in instant:
+        for j, nombre in enumerate(NUEVO_ORDEN, start=1):
+            x = ws.cell(r, j)
+            key = nombre.lower()
+            if nombre == C_CAB:
+                vals = [fila[c][0] for c in cab_cols if fila[c][0] is not None]
+                fechas = [v for v in vals if isinstance(v, datetime)]
+                v = max(fechas) if fechas else (vals[0] if vals else None)
+                st = fila[cab_cols[0]][1] if cab_cols else fila[org[C_LAN.lower()]][1]
+            elif nombre == C_R3:
+                v, st = None, fila[org[C_R2.lower()]][1]
+            else:
+                o = org.get(key)
+                v, st = fila[o] if o else (None, fila[1][1])
+            x.value = v
+            x._style = copy(st)
+            if r == hdr:
+                x.value = nombre
+    for r in range(hdr, ws.max_row + 1):
+        for j in range(len(NUEVO_ORDEN) + 1, n0 + 1):
+            ws.cell(r, j).value = None
+            ws.cell(r, j)._style = StyleArray()
+    for j, nombre in enumerate(NUEVO_ORDEN, start=1):
+        o = org.get(nombre.lower())
+        ws.column_dimensions[openpyxl.utils.get_column_letter(j)].width = (ancho.get(o) if o else None) or (16 if nombre in (C_R3, C_CAB, C_R1, C_R2) else 12)
+    for j in range(len(NUEVO_ORDEN) + 1, n0 + 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(j)].width = 8.43
+    if ws.auto_filter.ref:
+        ws.auto_filter.ref = f"A{hdr}:{openpyxl.utils.get_column_letter(len(NUEVO_ORDEN))}{ws.max_row}"
+    cab.clear()
+
+
+def _resumen(wb):
+    """Ajusta las fórmulas de la hoja Resumen a las columnas nuevas (Landplane J->K, Caballoneada K->L) y suma Rastra 3 en «sin ninguna labor»."""
+    if "Resumen" not in wb.sheetnames:
+        return
+    rs = wb["Resumen"]
+    cam = {"J": "K", "K": "L"}
+    for row in rs.iter_rows():
+        for c in row:
+            if isinstance(c.value, str) and c.value.startswith("=") and "Datos!" in c.value:
+                c.value = re.sub(r"(?<![A-Za-z])\$([JK])\$(?=\d)", lambda m: f"${cam[m.group(1)]}$", c.value)
+    for r in range(1, 12):
+        a = str(rs.cell(r, 1).value or "")
+        if a == "Rastra 1":
+            rs.cell(r, 1, C_R1)
+        elif a == "Rastra 2":
+            rs.cell(r, 1, C_R2)
+        elif a == "Landplane":
+            rs.cell(r, 1, C_LAN)
+        elif a == "Caballoneada":
+            rs.cell(r, 1, C_CAB)
+        elif a.startswith("Lotes sin ninguna"):
+            for c in (2, 3):
+                v = rs.cell(r, c).value
+                if isinstance(v, str) and 'Datos!$L$' in v and 'Datos!$J$' not in v:
+                    m = re.search(r'\(Datos!\$L\$(\d+):\$L\$(\d+)<>""\)', v)
+                    if m:
+                        rs.cell(r, c, v.replace(m.group(0), m.group(0) + f'+(Datos!$J${m.group(1)}:$J${m.group(2)}<>"")'))
+
+
 def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
     """Devuelve (bytes_nuevos | None si no hay cambios, resumen). No modifica nada fuera de la hoja Datos."""
     wb = openpyxl.load_workbook(io.BytesIO(estado_bytes))
     ws = wb["Datos"]
     hdr = next(r for r in range(1, 6) if {"lote", "finca"} <= {str(ws.cell(r, c).value or "").strip().lower() for c in range(1, ws.max_column + 1)})
     cab = {str(ws.cell(hdr, c).value or "").strip().lower(): c for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value}
-    ult = max(cab.values())
-    modelo = cab["caballoneada"]
-    for n in NUEVAS:
-        if n.lower() not in cab:
-            ult += 1
-            cab[n.lower()] = ult
-            c = ws.cell(hdr, ult, n)
-            o = ws.cell(hdr, modelo)
-            c.font, c.fill, c.border, c.alignment, c.number_format = copy(o.font), copy(o.fill), copy(o.border), copy(o.alignment), o.number_format
-            ws.column_dimensions[openpyxl.utils.get_column_letter(ult)].width = 14
-    if ws.auto_filter.ref:
-        ws.auto_filter.ref = f"A{hdr}:{openpyxl.utils.get_column_letter(max(cab.values()))}{hdr}"
+    if "rastra 1/llanta 1" not in cab:
+        _migrar(ws, hdr, cab)
+        cab = {str(ws.cell(hdr, c).value or "").strip().lower(): c for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value}
+        _resumen(wb)
+        migrado = True
+    else:
+        migrado = False
     C = lambda nombre: cab[nombre.lower()]
     cprep = next(v for k, v in cab.items() if k.startswith("estado prep"))
     csie = next(v for k, v in cab.items() if k.startswith("estado siembra"))
@@ -153,7 +234,7 @@ def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
                 if col == "SIEMBRA":
                     act = fecha(ws.cell(r, cfsie).value)
                     if act is None or f > act:
-                        ws.cell(r, cfsie, f).number_format = ws.cell(r, modelo).number_format
+                        ws.cell(r, cfsie, f).number_format = "d-mmm"
                         cambios += 1
                     if str(ws.cell(r, csie).value or "").strip().lower()[:5] != "sembr":
                         ws.cell(r, csie, "Sembrado")
@@ -163,7 +244,7 @@ def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
                 act = fecha(cel.value)
                 if act is None or f > act:
                     cel.value = f
-                    cel.number_format = ws.cell(r, modelo).number_format
+                    cel.number_format = "d-mmm"
                     cambios += 1
             tiene = lambda cols: any(fecha(ws.cell(r, C(c)).value) for c in cols)
             nuevo = "Entregado" if tiene(ENTREGA) else ("En proceso" if tiene(PROCESO) else "")
@@ -171,12 +252,12 @@ def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
             if RANGO.get(nuevo, -1) > RANGO.get(actual, -1):
                 ws.cell(r, cprep, nuevo)
                 cambios += 1
-    if not cambios:
-        return None, {"cambios": 0, "nuevos": []}
+    if not cambios and not migrado:
+        return None, {"cambios": 0, "nuevos": [], "migrado": False}
     for r in range(1, hdr):
         for c in range(1, ws.max_column):
             if str(ws.cell(r, c).value or "").strip().lower().startswith("fecha actualiz"):
                 ws.cell(r, c + 1, hoy or datetime.now()).number_format = "yyyy-mm-dd"
     out = io.BytesIO()
     wb.save(out)
-    return out.getvalue(), {"cambios": cambios, "nuevos": nuevos}
+    return out.getvalue(), {"cambios": cambios, "nuevos": nuevos, "migrado": migrado}
