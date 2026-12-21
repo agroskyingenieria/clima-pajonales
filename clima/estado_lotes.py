@@ -67,7 +67,7 @@ def _lotes_de(fila) -> list[str]:
 
 
 def labores_por_lote(reporte_bytes: bytes):
-    """-> ({lote: {columna: ultima_fecha}}, n_labores_con_lote, n_labores_sin_lote)"""
+    """-> ({lote: {columna: [fechas...]}}, n_labores_con_lote, n_labores_sin_lote). La siembra del reporte NO se usa (sale del Consolidado)."""
     cols = ["FECHA", "ACTIVIDAD", "SUBACTIVIDAD", "ESTADO", "OBSERVACIONES", "AUX Lote"]
     d = pd.read_excel(io.BytesIO(reporte_bytes), sheet_name="Formato_Diario", usecols=lambda c: c in cols, dtype={"AUX Lote": str, "OBSERVACIONES": str})
     d["FECHA"] = pd.to_datetime(d["FECHA"], errors="coerce")
@@ -75,7 +75,7 @@ def labores_por_lote(reporte_bytes: bytes):
     res, con, sin = {}, 0, 0
     for _, f in d.iterrows():
         col = columna_de(f["SUBACTIVIDAD"])
-        if not col:
+        if not col or col == "SIEMBRA":
             continue
         lotes = _lotes_de(f)
         if not lotes:
@@ -83,10 +83,44 @@ def labores_por_lote(reporte_bytes: bytes):
             continue
         con += 1
         for l in lotes:
-            a = res.setdefault(l, {})
-            if col not in a or f["FECHA"] > a[col]:
-                a[col] = f["FECHA"].to_pydatetime()
+            res.setdefault(l, {}).setdefault(col, []).append(f["FECHA"].to_pydatetime())
     return res, con, sin
+
+
+def _lote_norm(v) -> str:
+    s = str(v).strip().upper()
+    return s[:-2] if s.endswith(".0") else s
+
+
+def cosechas_y_siembras(sr_bytes: bytes, hoy: datetime | None = None, hueco_dias: int = 60):
+    """Lee «Siembra y recolección.xlsx». -> ({lote: [(primer_tiquete, ultimo_tiquete), ...]}, {lote: [fechas de siembra]}).
+    Cosecha = tiquetes de la hoja «Recolección»; tiquetes separados por más de `hueco_dias` días son cosechas distintas.
+    Siembra = «FECHA DE SIEMBRA» de la hoja «Consolidado» (solo CULTIVO = ARROZ, sin repetidos).
+    El lote se cruza por el código EXACTO (mayúsculas), nunca por prefijo."""
+    hoy = hoy or datetime.now()
+    r = pd.read_excel(io.BytesIO(sr_bytes), sheet_name="Recolección", header=1, usecols="B,I", nrows=80000)
+    r.columns = ["FECHA", "LOTE"]
+    r["FECHA"] = pd.to_datetime(r["FECHA"], errors="coerce")
+    r = r[r["FECHA"].notna() & r["LOTE"].notna() & (r["FECHA"] >= "2015-01-01") & (r["FECHA"] <= hoy)]
+    r["L"] = r["LOTE"].map(_lote_norm)
+    cos = {}
+    for l, g in r.groupby("L"):
+        fs = sorted(set(g["FECHA"].dt.to_pydatetime()))
+        grupos = [[fs[0], fs[0]]]
+        for f in fs[1:]:
+            if (f - grupos[-1][1]).days > hueco_dias:
+                grupos.append([f, f])
+            else:
+                grupos[-1][1] = f
+        cos[l] = [(a, b) for a, b in grupos]
+    c = pd.read_excel(io.BytesIO(sr_bytes), sheet_name="Consolidado", usecols=["LOTE", "CULTIVO", "FECHA DE SIEMBRA"], nrows=80000)
+    c = c[c["LOTE"].notna()]
+    c["FECHA DE SIEMBRA"] = pd.to_datetime(c["FECHA DE SIEMBRA"], errors="coerce")
+    c = c[c["FECHA DE SIEMBRA"].notna() & (c["FECHA DE SIEMBRA"] <= hoy) & c["CULTIVO"].astype(str).str.strip().str.upper().eq("ARROZ")]
+    sie = {}
+    for l, g in c.groupby(c["LOTE"].map(_lote_norm)):
+        sie[l] = sorted(set(g["FECHA DE SIEMBRA"].dt.to_pydatetime()))
+    return cos, sie
 
 
 def _medidas() -> dict:
@@ -154,6 +188,48 @@ def _migrar(ws, hdr, cab):
     cab.clear()
 
 
+def _campanas_cols(ws, hdr, cab):
+    """Agrega al final las columnas «Campaña» y «Campaña cerrada»."""
+    ult = max(cab.values())
+    modelo = ws.cell(hdr, ult)
+    for j, n in ((ult + 1, "Campaña"), (ult + 2, "Campaña cerrada")):
+        c = ws.cell(hdr, j, n)
+        c.font, c.fill, c.border, c.alignment = copy(modelo.font), copy(modelo.fill), copy(modelo.border), copy(modelo.alignment)
+        ws.column_dimensions[openpyxl.utils.get_column_letter(j)].width = 16
+        for r in range(hdr + 1, ws.max_row + 1):
+            o, x = ws.cell(r, ult), ws.cell(r, j)
+            x._style = copy(o._style)
+            x.number_format = "General"
+
+
+def _resumen_ok(wb) -> bool:
+    if "Resumen" not in wb.sheetnames:
+        return True
+    return any(isinstance(c.value, str) and "$1999" in c.value for row in wb["Resumen"].iter_rows() for c in row)
+
+
+def _resumen_campanas(wb, letra="Q"):
+    """Resumen cuenta solo las filas VIGENTES (sin «Campaña cerrada», columna Q) y mira hasta la fila 1999."""
+    if "Resumen" not in wb.sheetnames or _resumen_ok(wb):
+        return
+    Q = f'Datos!${letra}$2:${letra}$1999'
+    for row in wb["Resumen"].iter_rows():
+        for c in row:
+            v = c.value
+            if not (isinstance(v, str) and v.startswith("=") and "Datos!" in v):
+                continue
+            v = re.sub(r"(Datos!\$[A-Z]\$2:\$[A-Z]\$)199\b", r"\g<1>1999", v)
+            v = re.sub(r"COUNT\((Datos!\$[A-Z]\$2:\$[A-Z]\$1999)\)", rf'SUMPRODUCT(--ISNUMBER(\1),--({Q}=""))', v)
+            v = re.sub(r"SUMPRODUCT\(--ISNUMBER\((Datos!\$[A-Z]\$2:\$[A-Z]\$1999)\),(Datos!\$D\$2:\$D\$1999)\)", rf'SUMPRODUCT(--ISNUMBER(\1),\2,--({Q}=""))', v)
+            v = re.sub(r">0\)\)", rf'>0),--({Q}=""))', v)
+            v = re.sub(r">0\),(Datos!\$D\$2:\$D\$1999)\)", rf'>0),\1,--({Q}=""))', v)
+            v = re.sub(r"COUNTA\(Datos!\$C\$2:\$C\$1999\)", rf'SUMPRODUCT(--(Datos!$C$2:$C$1999<>""),--({Q}=""))', v)
+            v = re.sub(r"=SUM\(Datos!\$D\$2:\$D\$1999\)", rf'=SUMPRODUCT(Datos!$D$2:$D$1999,--({Q}=""))', v)
+            v = re.sub(r"(COUNTIFS|SUMIFS)\(([^()]*)\)", lambda m: f'{m.group(1)}({m.group(2)},{Q},"")', v)
+            v = re.sub(r"COUNTIF\(([^()]*)\)", lambda m: f'COUNTIFS({m.group(1)},{Q},"")', v)
+            c.value = v
+
+
 def _resumen(wb):
     """Ajusta las fórmulas de la hoja Resumen a las columnas nuevas (Landplane J->K, Caballoneada K->L) y suma Rastra 3 en «sin ninguna labor»."""
     if "Resumen" not in wb.sheetnames:
@@ -183,19 +259,32 @@ def _resumen(wb):
                         rs.cell(r, c, v.replace(m.group(0), m.group(0) + f'+(Datos!$J${m.group(1)}:$J${m.group(2)}<>"")'))
 
 
-def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
-    """Devuelve (bytes_nuevos | None si no hay cambios, resumen). No modifica nada fuera de la hoja Datos."""
+def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, siembras: dict | None = None, hoy: datetime | None = None):
+    """Devuelve (bytes_nuevos | None si no hay cambios, resumen). Solo toca la hoja Datos (y las fórmulas de Resumen al migrar).
+
+    Campañas: cada lote tiene una fila por campaña (columna «Campaña» = AAAA-MM en que arrancó, tras la cosecha anterior).
+    La fila vigente es la que no tiene «Campaña cerrada». Una campaña se cierra cuando el lote se cosecha DESPUÉS de sus
+    labores/siembra; entonces se abre una fila nueva con «Fecha de recolección» = último tiquete de esa cosecha.
+    Solo se asignan a la fila vigente las labores y la siembra posteriores a su fecha de recolección."""
+    cosechas, siembras = cosechas or {}, siembras or {}
     wb = openpyxl.load_workbook(io.BytesIO(estado_bytes))
     ws = wb["Datos"]
     hdr = next(r for r in range(1, 6) if {"lote", "finca"} <= {str(ws.cell(r, c).value or "").strip().lower() for c in range(1, ws.max_column + 1)})
-    cab = {str(ws.cell(hdr, c).value or "").strip().lower(): c for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value}
+    leer = lambda: {str(ws.cell(hdr, c).value or "").strip().lower(): c for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value}
+    cab = leer()
+    migrado = False
     if not any(k.startswith("rastra 1/") for k in cab):
         _migrar(ws, hdr, cab)
-        cab = {str(ws.cell(hdr, c).value or "").strip().lower(): c for c in range(1, ws.max_column + 1) if ws.cell(hdr, c).value}
+        cab = leer()
         _resumen(wb)
         migrado = True
-    else:
-        migrado = False
+    if "campaña" not in cab:
+        _campanas_cols(ws, hdr, cab)
+        cab = leer()
+        migrado = True
+    if not _resumen_ok(wb):
+        _resumen_campanas(wb, openpyxl.utils.get_column_letter(cab["campaña cerrada"]))
+        migrado = True
     pref = {C_R1: ("rastra 1",), C_R2: ("rastra 2",), C_R3: ("rastra 3",), C_LAN: ("lanplane", "landplane"), C_CAB: ("caballoneo",)}
 
     def C(nombre):  # tolera que el usuario renombre encabezados (p. ej. «Caballoneo/Láser / Tubo»)
@@ -208,51 +297,102 @@ def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
     cprep = next(v for k, v in cab.items() if k.startswith("estado prep"))
     csie = next(v for k, v in cab.items() if k.startswith("estado siembra"))
     cfsie = next(v for k, v in cab.items() if k.startswith("fecha siembra"))
+    crec = next(v for k, v in cab.items() if k.startswith("fecha de recol"))
+    cdias = next(v for k, v in cab.items() if k.startswith("dias"))
+    ccamp, ccerr = cab["campaña"], cab["campaña cerrada"]
+    laborcols = [C_R1, C_R2, C_R3, C_LAN, C_CAB]
+    fecha = lambda c: c if isinstance(c, datetime) else None
     filas = {}
     ultima = hdr
     for r in range(hdr + 1, ws.max_row + 1):
         v = ws.cell(r, C("lote")).value
         if v is not None and str(v).strip():
-            filas.setdefault(str(v).strip().upper(), []).append(r)
+            filas.setdefault(_lote_norm(v), []).append(r)
             ultima = r
     medidas = _medidas()
-    cambios, nuevos = 0, []
+    cambios, nuevos, abiertas, cerradas = 0, [], [], []
+    nmax = len(cab)
 
-    def fecha(c):
-        return c if isinstance(c, datetime) else None
-
-    for lote, lab in sorted(labores.items()):
-        if lote not in filas:
-            ultima += 1
-            r = ultima
-            for c in range(1, max(cab.values()) + 1):
-                o, n = ws.cell(r - 1, c), ws.cell(r, c)
-                n.font, n.fill, n.border, n.alignment, n.number_format = copy(o.font), copy(o.fill), copy(o.border), copy(o.alignment), o.number_format
-            ws.cell(r, C("lote"), lote)
+    def nueva_fila(lote, modelo_r, rec=None):
+        nonlocal ultima
+        ultima += 1
+        r = ultima
+        for c in range(1, nmax + 1):
+            o, n = ws.cell(modelo_r or r - 1, c), ws.cell(r, c)
+            n.font, n.fill, n.border, n.alignment, n.number_format = copy(o.font), copy(o.fill), copy(o.border), copy(o.alignment), o.number_format
+        ws.cell(r, C("lote"), lote)
+        if modelo_r:
+            for k in ("finca", "área (ha)"):
+                ws.cell(r, C(k), ws.cell(modelo_r, C(k)).value)
+        else:
             fin, area = medidas.get(lote, (None, None))
             if fin and str(fin) != "nan":
                 ws.cell(r, C("finca"), "El Triunfo" if "TRIUNFO" in str(fin).upper() else "Pajonales" if "PAJONALES" in str(fin).upper() else str(fin))
             if area is not None and str(area) != "nan":
                 ws.cell(r, C("área (ha)"), float(area))
-            filas[lote] = [r]
+        ws.cell(r, crec).number_format = "d-mmm"
+        return r
+
+    lotes_proc = set(labores) | {l for l in filas if l in cosechas or l in siembras}
+    for lote in sorted(lotes_proc):
+        lab = labores.get(lote, {})
+        if lote not in filas:
+            if not lab:
+                continue
+            filas[lote] = [nueva_fila(lote, None)]
             nuevos.append(lote)
             cambios += 1
-        for r in filas[lote]:
-            for col, f in lab.items():
-                if col == "SIEMBRA":
-                    act = fecha(ws.cell(r, cfsie).value)
+        cos = sorted(cosechas.get(lote, []), key=lambda t: t[1])
+        hf, hl = cos[-1] if cos else (None, None)
+        vig = [r for r in filas[lote] if not str(ws.cell(r, ccerr).value or "").strip()]
+        if not vig:
+            vig = [nueva_fila(lote, filas[lote][-1])]
+            filas[lote].append(vig[0])
+            cambios += 1
+        actuales = []
+        for r in vig:
+            fechas = [fecha(ws.cell(r, C(c)).value) for c in laborcols] + [fecha(ws.cell(r, cfsie).value)]
+            fechas = [f for f in fechas if f]
+            rec = fecha(ws.cell(r, crec).value)
+            if hf and fechas and max(fechas) < hf and (rec is None or rec < hl):
+                if not str(ws.cell(r, ccamp).value or "").strip():
+                    base = rec or min(fechas)
+                    ws.cell(r, ccamp, base.strftime("%Y-%m"))
+                ws.cell(r, ccerr, "Sí")  # el lote se cosechó después de sus labores y siembra: campaña cerrada
+                cerradas.append(lote)
+                r2 = nueva_fila(lote, r)
+                ws.cell(r2, cprep, "Tamo")
+                filas[lote].append(r2)
+                actuales.append(r2)
+                cambios += 2
+            else:
+                actuales.append(r)
+        for r in actuales:
+            rec = fecha(ws.cell(r, crec).value)
+            fechas = [fecha(ws.cell(r, C(c)).value) for c in laborcols] + [fecha(ws.cell(r, cfsie).value)]
+            fechas = [f for f in fechas if f]
+            if rec is None and hl and (not fechas or min(fechas) >= hf):
+                rec = hl
+                ws.cell(r, crec, rec).number_format = "d-mmm"
+                cambios += 1
+            for col in laborcols:
+                nuevas = [f for f in lab.get(col, []) if rec is None or f > rec]
+                if nuevas:
+                    f = max(nuevas)
+                    act = fecha(ws.cell(r, C(col)).value)
                     if act is None or f > act:
-                        ws.cell(r, cfsie, f).number_format = "d-mmm"
+                        ws.cell(r, C(col), f).number_format = "d-mmm"
                         cambios += 1
-                    if str(ws.cell(r, csie).value or "").strip().lower()[:5] != "sembr":
-                        ws.cell(r, csie, "Sembrado")
-                        cambios += 1
-                    continue
-                cel = ws.cell(r, C(col))
-                act = fecha(cel.value)
+            piso = rec or (min([f for f in (fecha(ws.cell(r, C(c)).value) for c in laborcols) if f], default=None))
+            ss = [f for f in siembras.get(lote, []) if piso is not None and f > piso]
+            if ss:
+                f = max(ss)
+                act = fecha(ws.cell(r, cfsie).value)
                 if act is None or f > act:
-                    cel.value = f
-                    cel.number_format = "d-mmm"
+                    ws.cell(r, cfsie, f).number_format = "d-mmm"
+                    cambios += 1
+                if str(ws.cell(r, csie).value or "").strip().lower()[:5] != "sembr":
+                    ws.cell(r, csie, "Sembrado")
                     cambios += 1
             tiene = lambda cols: any(fecha(ws.cell(r, C(c)).value) for c in cols)
             nuevo = "Entregado" if tiene(ENTREGA) else ("En proceso" if tiene(PROCESO) else "")
@@ -260,12 +400,26 @@ def aplicar(estado_bytes: bytes, labores: dict, hoy: datetime | None = None):
             if RANGO.get(nuevo, -1) > RANGO.get(actual, -1):
                 ws.cell(r, cprep, nuevo)
                 cambios += 1
+            rec = fecha(ws.cell(r, crec).value)
+            fechas = [fecha(ws.cell(r, C(c)).value) for c in laborcols]
+            fechas = [f for f in fechas if f]
+            if not str(ws.cell(r, ccamp).value or "").strip():
+                base = rec or (min(fechas) if fechas else None)
+                if base:
+                    ws.cell(r, ccamp, base.strftime("%Y-%m"))
+                    cambios += 1
+            if rec and ws.cell(r, cdias).value in (None, ""):
+                ws.cell(r, cdias, f'=IF(E{r}="","",TODAY()-E{r})').number_format = "0"
+                cambios += 1
+            abiertas.append(lote)
     if not cambios and not migrado:
-        return None, {"cambios": 0, "nuevos": [], "migrado": False}
+        return None, {"cambios": 0, "nuevos": [], "migrado": False, "cerradas": []}
     for r in range(1, hdr):
         for c in range(1, ws.max_column):
             if str(ws.cell(r, c).value or "").strip().lower().startswith("fecha actualiz"):
                 ws.cell(r, c + 1, hoy or datetime.now()).number_format = "yyyy-mm-dd"
+    if ws.auto_filter.ref:
+        ws.auto_filter.ref = f"A{hdr}:{openpyxl.utils.get_column_letter(max(cab.values()))}{ws.max_row}"
     out = io.BytesIO()
     wb.save(out)
-    return out.getvalue(), {"cambios": cambios, "nuevos": nuevos, "migrado": migrado}
+    return out.getvalue(), {"cambios": cambios, "nuevos": nuevos, "migrado": migrado, "cerradas": cerradas}

@@ -19,7 +19,7 @@ import requests
 from .config import DATOS
 
 GRAPH = "https://graph.microsoft.com/v1.0"
-VERSION_ESTADO = 2  # súbelo para forzar un reproceso (p. ej. al cambiar el orden de las columnas)
+VERSION_ESTADO = 3  # súbelo para forzar un reproceso (p. ej. al cambiar el orden de las columnas)
 MARCA = DATOS / "onedrive_fuente.json"
 ARCHIVOS = [  # (variable de ruta, ruta por defecto, destino, hojas obligatorias, hojas a conservar o None = todas)
     ("MS_RUTA_PRECIP", "Pajonales/Lotes_2027/Precipitaciones.xlsx", DATOS / "Precipitaciones.xlsx", {"Precipitacion", "Ubicaciones"}, None),
@@ -58,10 +58,13 @@ def _actualizar_estado(h: dict, usuario: str, marcas: dict) -> None:
     mr = requests.get(b(rrep), headers=h, timeout=60)
     if mr.status_code != 200:
         raise RuntimeError(f"No se encontró el reporte «{rrep}» (HTTP {mr.status_code})")
-    huella = (mr.json().get("file", {}).get("hashes", {}) or {}).get("quickXorHash") or mr.json().get("eTag")
+    rsr = (os.environ.get("MS_RUTA_SIEMBRA") or "Pajonales/Lotes_2027/Siembra y recolección.xlsx").strip("/")
+    msr = requests.get(b(rsr), headers=h, timeout=60)
+    hu = lambda m: (m.json().get("file", {}).get("hashes", {}) or {}).get("quickXorHash") or m.json().get("eTag") if m.status_code == 200 else "sin-archivo"
+    huella = f"{hu(mr)}|{hu(msr)}"
     prev = marcas.get("reporte_diario", {})
     if huella and huella == prev.get("huella") and prev.get("version") == VERSION_ESTADO:
-        print("[estado_lotes] reporte sin cambios")
+        print("[estado_lotes] reporte y siembra/recolección sin cambios")
         return
     rep = requests.get(b(rrep) + ":/content", headers=h, timeout=300)
     me = requests.get(b(rest), headers=h, timeout=60)
@@ -69,8 +72,18 @@ def _actualizar_estado(h: dict, usuario: str, marcas: dict) -> None:
         raise RuntimeError(f"Descarga fallida (reporte HTTP {rep.status_code}, estado HTTP {me.status_code})")
     est = requests.get(b(rest) + ":/content", headers=h, timeout=120)
     labores, con, sin = estado_lotes.labores_por_lote(rep.content)
-    nuevo, res = estado_lotes.aplicar(est.content, labores)
-    print(f"[estado_lotes] labores con lote {con}, sin lote {sin} (no asignadas); lotes en el reporte {len(labores)}; cambios {res['cambios']}; filas nuevas {res['nuevos']}")
+    cosechas, siembras = {}, {}
+    if msr.status_code == 200:
+        sr = requests.get(b(rsr) + ":/content", headers=h, timeout=300)
+        if sr.status_code == 200:
+            cosechas, siembras = estado_lotes.cosechas_y_siembras(sr.content)
+            print(f"[estado_lotes] siembra y recolección: {len(cosechas)} lotes con tiquetes, {len(siembras)} con siembra")
+        else:
+            print(f"[estado_lotes] AVISO: no se pudo descargar «{rsr}» (HTTP {sr.status_code}); sin fechas de siembra/recolección")
+    else:
+        print(f"[estado_lotes] AVISO: no se encontró «{rsr}» (HTTP {msr.status_code}); sin fechas de siembra/recolección")
+    nuevo, res = estado_lotes.aplicar(est.content, labores, cosechas, siembras)
+    print(f"[estado_lotes] labores con lote {con}, sin lote {sin} (no asignadas); lotes en el reporte {len(labores)}; cambios {res['cambios']}; filas nuevas {res['nuevos']}; campañas cerradas {res['cerradas']}")
     if nuevo:
         carpeta, nombre = rest.rsplit("/", 1)
         w = requests.put(b(rest) + ":/content", headers={**h, "If-Match": me.json().get("eTag", "*")}, data=nuevo, timeout=120)

@@ -195,7 +195,9 @@ def seguimiento():
     if not f.exists():
         return {}
     try:
-        d = pd.read_excel(f, sheet_name="Datos", header=1)
+        raw = pd.read_excel(f, sheet_name="Datos", header=None, nrows=8)
+        fh = next((i for i in range(len(raw)) if {"lote", "finca"} <= {str(v).strip().lower() for v in raw.iloc[i]}), 1)  # el encabezado puede estar en la fila 1 o 2
+        d = pd.read_excel(f, sheet_name="Datos", header=fh)
     except Exception as e:  # noqa: BLE001
         print(f"[seguimiento] AVISO: no se pudo leer {f.name}: {e}")
         return {}
@@ -208,11 +210,14 @@ def seguimiento():
         return None
     c_lote, c_fin, c_rec, c_dias, c_est, c_obs = col("lote"), col("finca"), col("fecha de recol"), col("dias"), col("estado prep"), col("observ")
     c_ests, c_fs, c_area = col("estado siembra"), col("fecha siembra"), col("área", "area")
+    c_cerr = col("campaña cerrada")
     out = {}
     for _, r in d.iterrows():
         lote = str(r[c_lote]).strip() if pd.notna(r[c_lote]) else ""
         if not lote or lote.lower() == "nan":
             continue
+        if c_cerr and pd.notna(r[c_cerr]) and str(r[c_cerr]).strip():
+            continue  # campaña anterior ya cerrada: el mapa muestra solo la campaña vigente de cada lote
         if lote.endswith(".0") and lote[:-2].isdigit():
             lote = lote[:-2]
         est = str(r[c_est]).strip() if c_est and pd.notna(r[c_est]) else ""
