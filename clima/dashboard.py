@@ -230,7 +230,7 @@ def seguimiento():
             v = pd.to_datetime(r[cc], errors="coerce") if cc else pd.NaT
             if pd.notna(v):
                 labs.append((nom, v))
-        ult = max(labs, key=lambda x: x[1]) if labs else None
+        ult = max(enumerate(labs), key=lambda t: (t[1][1], t[0]))[1] if labs else None  # si varias labores tienen la misma fecha, gana la de la etapa más avanzada
         ent = next((v for nom, v in labs if nom.startswith("Caballoneo")), None)
         if ent is None and ult:
             ent = ult[1]  # entregado por otra vía (p. ej. pase de tubo): se toma la fecha de la última labor
