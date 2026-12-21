@@ -128,6 +128,19 @@ def cosechas_y_siembras(sr_bytes: bytes, hoy: datetime | None = None, hueco_dias
     return cos, sie
 
 
+def concesiones(sr_bytes: bytes) -> dict:
+    """{lote: concesión} desde la columna oculta «CONCESIÓN» de la hoja «Consolidado» de «Siembra y recolección.xlsx».
+    Cada lote tiene una fila por ciclo; la concesión del lote es la que más se repite en sus filas (ignora celdas vacías y
+    valores que no son texto, como fechas escritas por error). En empate gana la fila más reciente. Cruce por código EXACTO."""
+    from collections import Counter
+    c = pd.read_excel(io.BytesIO(sr_bytes), sheet_name="Consolidado", usecols=["LOTE", "CONCESIÓN"], nrows=80000)
+    c = c[c["LOTE"].notna() & c["CONCESIÓN"].map(lambda v: isinstance(v, str) and bool(v.strip()))]
+    por = {}
+    for l, v in zip(c["LOTE"].map(_lote_norm), c["CONCESIÓN"].str.strip().str.upper()):
+        por.setdefault(l, []).append(v)
+    return {l: max(Counter(vs).items(), key=lambda kv: (kv[1], max(i for i, x in enumerate(vs) if x == kv[0])))[0] for l, vs in por.items()}
+
+
 def _medidas() -> dict:
     f = DATOS / "Medidas_lotes.xlsx"
     if not f.exists():
