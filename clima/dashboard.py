@@ -211,7 +211,7 @@ def seguimiento():
     c_lote, c_fin, c_rec, c_dias, c_est, c_obs = col("lote"), col("finca"), col("fecha de recol"), col("dias"), col("estado prep"), col("observ")
     c_ests, c_fs, c_area = col("estado siembra"), col("fecha siembra"), col("área", "area")
     c_cerr = col("campaña cerrada")
-    c_lab = [(n, col(k)) for n, k in (("Rastra 1", "rastra 1"), ("Rastra 2", "rastra 2"), ("Rastra 3", "rastra 3"), ("LanPlane", "lanplane"), ("Caballoneo/Láser", "caballoneo"))]
+    c_lab = [(n, col(k)) for n, k in (("Rastra 1", "rastra 1"), ("Rastra 2", "rastra 2"), ("Rastra 3", "rastra 3"), ("Rastra 4", "rastra 4"), ("Cincel", "cincel"), ("LanPlane", "lanplane"), ("Caballoneo/Láser", "caballoneo"))]
     out = {}
     for _, r in d.iterrows():
         lote = str(r[c_lote]).strip() if pd.notna(r[c_lote]) else ""

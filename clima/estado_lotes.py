@@ -26,8 +26,9 @@ from openpyxl.styles.cell_style import StyleArray
 from .config import DATOS
 
 C_R1, C_R2, C_R3, C_LAN, C_CAB = "Rastra 1/Llanta 1", "Rastra 2/Llanta 2", "Rastra 3", "LanPlane", "Caballoneo/Láser"
+C_R4, C_CIN = "Rastra 4", "Cincel"
 ENTREGA = [C_CAB]
-PROCESO = [C_R1, C_R2, C_R3, C_LAN]
+PROCESO = [C_R1, C_R2, C_R3, C_R4, C_CIN, C_LAN]
 RANGO = {"Tamo": 0, "En proceso": 1, "Entregado": 2}
 
 
@@ -48,6 +49,10 @@ def columna_de(sub) -> str | None:
         return C_R2
     if s.startswith("rastra 3"):
         return C_R3
+    if s.startswith("rastra 4"):
+        return C_R4
+    if s.startswith("cincel"):
+        return C_CIN
     if s.startswith("nivelacion landplane"):
         return C_LAN
     if s.startswith("caballoneo") or s.startswith("nivelacion laser") or (s.startswith("pase") and "tubo" in s):
@@ -188,6 +193,41 @@ def _migrar(ws, hdr, cab):
     cab.clear()
 
 
+def _insertar_rastra4_cincel(wb, ws, hdr, cab):
+    """Inserta las columnas «Rastra 4» y «Cincel» justo después de «Rastra 3», corriendo lo que esté a su derecha
+    (anchos, filtro y fórmulas de Resumen)."""
+    L = openpyxl.utils.get_column_letter
+    i3 = next(v for k, v in cab.items() if k.startswith("rastra 3"))
+    pos = i3 + 1
+    n0 = ws.max_column
+    anchos = {c: ws.column_dimensions[L(c)].width for c in range(1, n0 + 1)}
+    filtro = ws.auto_filter.ref
+    ws.insert_cols(pos, 2)
+    for k, nom in enumerate((C_R4, C_CIN)):
+        j = pos + k
+        for r in range(hdr, ws.max_row + 1):
+            ws.cell(r, j)._style = copy(ws.cell(r, i3)._style)
+        ws.cell(hdr, j, nom)
+    for c in range(1, n0 + 3):
+        o = c if c < pos else (i3 if c < pos + 2 else c - 2)
+        ws.column_dimensions[L(c)].width = anchos.get(o) or 12
+    if filtro:
+        ws.auto_filter.ref = f"A{hdr}:{L(n0 + 2)}{ws.max_row}"
+    corte = pos
+    def mover(m):
+        letra = m.group(1)
+        return f"${L(openpyxl.utils.column_index_from_string(letra) + 2)}$" if openpyxl.utils.column_index_from_string(letra) >= corte else m.group(0)
+    if "Resumen" in wb.sheetnames:
+        for row in wb["Resumen"].iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and c.value.startswith("=") and "Datos!" in c.value:
+                    v = re.sub(r"(?<![A-Za-z])\$([A-Z]{1,2})\$(?=\d)", mover, c.value)
+                    ref = f'(Datos!${L(i3)}$2:${L(i3)}$1999<>"")'
+                    if ref in v:
+                        v = v.replace(ref, ref + f'+(Datos!${L(i3 + 1)}$2:${L(i3 + 1)}$1999<>"")+(Datos!${L(i3 + 2)}$2:${L(i3 + 2)}$1999<>"")')
+                    c.value = v
+
+
 def _campanas_cols(ws, hdr, cab):
     """Agrega al final las columnas «Campaña» y «Campaña cerrada»."""
     ult = max(cab.values())
@@ -310,7 +350,11 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
     if not _resumen_ok(wb):
         _resumen_campanas(wb, openpyxl.utils.get_column_letter(cab["campaña cerrada"]))
         migrado = True
-    pref = {C_R1: ("rastra 1",), C_R2: ("rastra 2",), C_R3: ("rastra 3",), C_LAN: ("lanplane", "landplane"), C_CAB: ("caballoneo",)}
+    if not any(k.startswith("rastra 4") for k in cab):
+        _insertar_rastra4_cincel(wb, ws, hdr, cab)
+        cab = leer()
+        migrado = True
+    pref = {C_R1: ("rastra 1",), C_R2: ("rastra 2",), C_R3: ("rastra 3",), C_R4: ("rastra 4",), C_CIN: ("cincel",), C_LAN: ("lanplane", "landplane"), C_CAB: ("caballoneo",)}
 
     def C(nombre):  # tolera que el usuario renombre encabezados (p. ej. «Caballoneo/Láser / Tubo»)
         for p_ in pref.get(nombre, (nombre.lower(),)):
@@ -327,7 +371,7 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
     ccamp, ccerr = cab["campaña"], cab["campaña cerrada"]
     cmes = next((v for k, v in cab.items() if k.startswith("mes siembra")), None)
     ahora = hoy or datetime.now()
-    laborcols = [C_R1, C_R2, C_R3, C_LAN, C_CAB]
+    laborcols = [C_R1, C_R2, C_R3, C_R4, C_CIN, C_LAN, C_CAB]
     fecha = lambda c: c if isinstance(c, datetime) else None
     filas = {}
     ultima = hdr
