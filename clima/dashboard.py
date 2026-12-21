@@ -817,12 +817,10 @@ function renderLotes(){
     const ps=Object.values(fc);
     if(ps.length)LMAP.fitBounds(ps,{padding:[60,60],maxZoom:14});else LMAP.setView([4.82,-74.82],11);
     Object.entries(fc).forEach(([n,c])=>L.marker(c).bindTooltip('Hacienda '+n,{permanent:true,direction:'top'}).addTo(LMAP));
-    $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lbl>Ir a los lotes</button><button id=lm_est>Mapa preparación</button><button id=lm_sie>Mapa siembras</button><button id=lm_con>Mapa concesiones</button><select id=lconc></select><button id=lm_ver>Excel vs dibujo</button>'+Object.keys(fc).map(n=>`<button data-f="${n}">Ir a ${n}</button>`).join('');
-    const mb=()=>{[['est','lm_est'],['sie','lm_sie'],['con','lm_con'],['ver','lm_ver']].forEach(([m,i])=>{$(i).style.fontWeight=LMODO===m?'700':'400';$(i).style.outline=LMODO===m?'2px solid #1c7ed6':''})};
-    [['est','lm_est'],['sie','lm_sie'],['con','lm_con'],['ver','lm_ver']].forEach(([m,i])=>$(i).onclick=()=>{LMODO=m;mb();renderLotes()});$('lconc').onchange=()=>{LCONC=$('lconc').value;renderLotes();if(LCAPA&&LCAPA.getLayers().length)LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false})};mb();
+    $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lm_est>Mapa preparación</button><button id=lm_sie>Mapa siembras</button><button id=lm_con>Mapa concesiones</button><select id=lconc></select>';
+    const mb=()=>{[['est','lm_est'],['sie','lm_sie'],['con','lm_con']].forEach(([m,i])=>{$(i).style.fontWeight=LMODO===m?'700':'400';$(i).style.outline=LMODO===m?'2px solid #1c7ed6':''})};
+    [['est','lm_est'],['sie','lm_sie'],['con','lm_con']].forEach(([m,i])=>$(i).onclick=()=>{LMODO=m;mb();renderLotes()});$('lconc').onchange=()=>{LCONC=$('lconc').value;renderLotes();if(LCAPA&&LCAPA.getLayers().length)LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false})};mb();
     $('lall').onclick=()=>{const q=Object.values(fc);if(q.length)LMAP.fitBounds(q,{padding:[60,60],maxZoom:14})};
-    $('lbl').onclick=()=>{if(LCAPA&&LCAPA.getLayers().length){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LCAPA.eachLayer(l=>l.redraw&&l.redraw())}};
-    $('lctl').querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>LMAP.flyTo(fc[b.dataset.f],16));
   }
   // lotes: geometría + medidas del Excel
   LMAP.invalidateSize({animate:false});
@@ -873,7 +871,6 @@ function renderLotes(){
   LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14);
   if(LT.length&&!LFIT){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
-  const bl=$('lbl');if(bl)bl.style.display=LT.length?'':'none';
   // tabla de medidas
   const sel=$('lthac');if(sel&&!sel.dataset.ok){sel.dataset.ok=1;sel.innerHTML='<option value="">Todas las haciendas</option>'+hs.map(h=>'<option>'+h+'</option>').join('');sel.onchange=pintaTabla;$('lte').onchange=pintaTabla;{const cs=[...new Set(TB.map(r=>r.concesion||'Sin concesión'))].sort((a,b)=>a==='Sin concesión'?1:b==='Sin concesión'?-1:a.localeCompare(b));$('ltc').innerHTML='<option value="">Todas las concesiones</option>'+cs.map(k=>'<option>'+k+'</option>').join('');$('ltc').onchange=pintaTabla}$('ltq').oninput=pintaTabla}
   pintaTabla()}
