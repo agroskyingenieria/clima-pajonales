@@ -31,7 +31,10 @@ def _token(info: dict) -> str:
 
 
 def sincronizar() -> bool:
-    """True si se descargó una versión nueva (hay que reprocesar)."""
+    """True si se descargó una versión nueva (hay que reprocesar). Si hay credenciales de OneDrive (MS_CLIENT_ID) se usa OneDrive."""
+    if os.environ.get("MS_CLIENT_ID", "").strip():
+        from . import onedrive
+        return onedrive.sincronizar()
     crudo = os.environ.get("GDRIVE_SA_JSON", "").strip()
     if not crudo:
         print("[drive] sin credencial GDRIVE_SA_JSON: se usa la copia del repositorio")
