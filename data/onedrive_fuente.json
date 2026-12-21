@@ -5,12 +5,13 @@
   "descargado_utc": "2026-12-21T20:33:54Z"
  },
  "reporte_diario": {
-  "huella": "CFpO0kDAQY11WHFnSo4YBVIzMwc=",
-  "procesado_utc": "2026-12-21T17:59:13Z"
+  "huella": "CFpO0kDAQY11WHFnSo4YBVIzMwc=|+dZwbuggjubkPqMyrgDomonxAME=",
+  "version": 3,
+  "procesado_utc": "2026-12-21T21:54:28Z"
  },
  "Seguimiento_Lotes.xlsx": {
-  "huella": "E/tcvCyJGpr2FmoOLWwn2FCSNuc=",
-  "modificado": "2026-12-21T21:32:18Z",
-  "descargado_utc": "2026-12-21T21:34:09Z"
+  "huella": "F63wmQ02ebTD2oObouGrRfsEE5I=",
+  "modificado": "2026-12-21T21:54:28Z",
+  "descargado_utc": "2026-12-21T21:54:29Z"
  }
 }
