@@ -146,15 +146,29 @@ def siembras_abiertas(sr_bytes: bytes) -> "pd.DataFrame":
     «Estado del lote»: SEMBRADO o con edad 0-30 … 90-120, y ESTADO = ABIERTO). Columnas: lote, has, fecha_siembra (FECHA DE SIEMBRA tal cual).
     La edad se calcula en el panel como hoy − (fecha de siembra + 8 días). No incluye datos de personal."""
     c = pd.read_excel(io.BytesIO(sr_bytes), sheet_name="Consolidado", nrows=80000,
-                      usecols=["LOTE", "FECHA DE SIEMBRA", "ESTADO", "ESTADO DEL LOTE", "HAS DEL ESTADO"])
+                      usecols=["LOTE", "FECHA DE SIEMBRA", "FECHA DE COSECHA REAL", "ESTADO", "ESTADO DEL LOTE", "HAS DEL ESTADO"])
     c = c[c["LOTE"].notna()].copy()
     est = c["ESTADO DEL LOTE"].astype(str).str.strip().str.upper().str.replace(" ", "", regex=False)
     ok = est.isin({"SEMBRADO", "0-30", "30-60", "60-90", "90-120"}) & (c["ESTADO"].astype(str).str.strip().str.upper() == "ABIERTO")
     c = c[ok]
     c["fecha_siembra"] = pd.to_datetime(c["FECHA DE SIEMBRA"], errors="coerce")
     c = c[c["fecha_siembra"].notna()]
+    # fecha de recolección posterior a la siembra: «FECHA DE COSECHA REAL» del Consolidado o tiquetes de la hoja «Recolección»
+    tiq = {}
+    try:
+        t = pd.read_excel(io.BytesIO(sr_bytes), sheet_name="Recolección", header=1, nrows=40000, usecols=["FECHA", "LOTE"])
+        t["F"] = pd.to_datetime(t["FECHA"], errors="coerce")
+        for l, f in zip(t["LOTE"][t["F"].notna()].map(_lote_norm), t["F"][t["F"].notna()]):
+            tiq.setdefault(l, []).append(f)
+    except Exception:  # noqa: BLE001
+        pass
+    cr = pd.to_datetime(c["FECHA DE COSECHA REAL"], errors="coerce")
+    fc = []
+    for l, fs, r in zip(c["LOTE"].map(_lote_norm), c["fecha_siembra"], cr):
+        cand = [d for d in tiq.get(l, []) if d >= fs] + ([r] if pd.notna(r) and r >= fs else [])
+        fc.append(max(cand).strftime("%Y-%m-%d") if cand else "")
     out = pd.DataFrame({"lote": c["LOTE"].map(_lote_norm), "has": pd.to_numeric(c["HAS DEL ESTADO"], errors="coerce"),
-                        "fecha_siembra": c["fecha_siembra"].dt.strftime("%Y-%m-%d")})
+                        "fecha_siembra": c["fecha_siembra"].dt.strftime("%Y-%m-%d"), "fecha_cosecha": fc})
     return out.sort_values(["lote", "fecha_siembra"]).reset_index(drop=True)
 
 

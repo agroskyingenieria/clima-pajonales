@@ -264,13 +264,24 @@ def _siembras_consolidado(out, hoy):
     except Exception as e:  # noqa: BLE001
         print(f"[seguimiento] AVISO: no se pudo leer {f.name}: {e}")
         return
-    por = {}
+    por, cosech = {}, {}
     for r in sa.itertuples(index=False):
         fs = pd.to_datetime(r.fecha_siembra, errors="coerce")
         if pd.isna(fs) or not str(r.lote).strip():
             continue
         edad = (hoy - (fs + pd.Timedelta(days=8)).date()).days
-        por.setdefault(str(r.lote).strip().upper(), []).append({"siembra": fs.strftime("%Y-%m-%d"), "has": None if pd.isna(r.has) else round(float(r.has), 2), "edad": max(edad, 0), "sin_emerg": edad < 0})
+        fc = pd.to_datetime(getattr(r, "fecha_cosecha", None), errors="coerce")
+        lt = str(r.lote).strip().upper()
+        if edad > 130 and pd.notna(fc):  # más de 130 días y ya tiene fecha de recolección: ya no es «sembrado», pasa a poscosecha
+            cosech.setdefault(lt, []).append(fc)
+            continue
+        por.setdefault(lt, []).append({"siembra": fs.strftime("%Y-%m-%d"), "has": None if pd.isna(r.has) else round(float(r.has), 2), "edad": max(edad, 0), "sin_emerg": edad < 0})
+    for lote, fcs in cosech.items():
+        if lote in por or lote in out:
+            continue  # sigue con otras siembras abiertas, o ya tiene su fila de preparación en el Estado_lotes
+        d = (hoy - max(fcs).date()).days
+        out[lote] = [{"finca": None, "estado_prep": "Tamo", "estado_siembra": None, "area": None, "dias": d, "cat": "p30" if d <= 30 else "p60" if d <= 60 else "p90" if d <= 90 else "p120" if d <= 120 else "p120m",
+                      "obs": None, "labores": [], "ult_labor": None, "ult_fecha": None, "entregado": False, "rec": max(fcs).strftime("%Y-%m-%d"), "siembra": None}]
     for lote, filas in por.items():
         top = max(filas, key=lambda x: (x["has"] or 0, x["siembra"]))
         base = (out.get(lote) or [{}])[0]
