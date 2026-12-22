@@ -828,7 +828,7 @@ function renderLotes(){
   const LD=(D&&D.lotes)||{mapa:[],tabla:[]},LT=LD.mapa||[],TB=LD.tabla||[];
   const COL={ok:'#ffd43b',revisar:'#ff922b',sin_excel:'#74c0fc'};
   const PC={sembrado:['#1c7ed6','Sembrado'],p30:['#2f9e44','0 a 30 días después de la recolección'],p60:['#94d82d','31 a 60 días'],p90:['#fcc419','61 a 90 días'],p120:['#fd7e14','91 a 120 días'],p120m:['#e03131','Más de 120 días'],sin_fecha:['#868e96','Sin fecha de recolección'],nada:['#e9ecef','Sin registro en el seguimiento']};
-  const SIC={s30:['#8d6e63','Sembrado · 0 a 30 días'],s60:['#1b5e20','31 a 60 días'],s90:['#69db7c','61 a 90 días'],s120:['#ffd43b','91 días en adelante'],no:['#ced4da','Sin siembra']};
+  const SIC={s30:['#8b4513','Sembrado · 0 a 30 días'],s60:['#0b5d1e','31 a 60 días'],s90:['#2bff6e','61 a 90 días'],s120:['#ffe600','91 días en adelante'],no:['#adb5bd','Sin siembra registrada']};
   const cn=l=>l.concesion||'Sin concesión',CPAL=['#e03131','#1c7ed6','#2f9e44','#f08c00','#7048e8','#0c8599','#c2255c','#5c940d','#9c36b5','#e8590c','#495057','#d6336c'];
   const CC={};[...new Set(LT.map(cn))].filter(k=>k!=='Sin concesión').sort().forEach((k,i)=>CC[k]=[CPAL[i%CPAL.length],k]);CC['Sin concesión']=['#adb5bd','Sin concesión'];
   const sel0=$('lconc');if(sel0&&!sel0.dataset.ok&&LT.length){sel0.dataset.ok=1;sel0.innerHTML='<option value="">Todas las concesiones</option>'+Object.keys(CC).map(k=>'<option>'+k+'</option>').join('')}
@@ -838,7 +838,7 @@ function renderLotes(){
     const sg=l.seg&&l.seg.length?l.seg[0]:null;if(LCONC&&cn(l)!==LCONC)return;let cat=sg?sg.cat:'nada';if(LMODO==='sie')cat=sc(sg);if(LMODO==='con')cat=cn(l);cnt[cat]=(cnt[cat]||0)+1;
     const T=LMODO==='sie'?SIC:LMODO==='con'?CC:PC,mapaEst=LMODO!=='ver',vacio=cat==='nada'||cat==='no';
     const c=mapaEst?T[cat][0]:(COL[l.estado]||COL.ok);
-    const pg=L.polygon(l.polys,{color:mapaEst&&vacio?'#868e96':c,weight:mapaEst&&vacio?1.2:2.5,fillColor:c,fillOpacity:mapaEst?(vacio?.12:.55):.2});
+    const pg=L.polygon(l.polys,{color:mapaEst&&vacio?'#868e96':c,weight:mapaEst&&vacio?1.5:(LMODO==='sie'?3:2.5),fillColor:c,fillOpacity:mapaEst?(vacio?(LMODO==='sie'?.4:.12):(LMODO==='sie'?.9:.55)):.2});
     const dtxt=sg&&sg.dias!=null?(cat==='sembrado'?sg.dias+' d de sembrado':sg.dias+' d tras recolección'):null;
     pg.bindTooltip(l.lote+(sg&&sg.dias!=null&&!vacio?' · '+sg.dias+' d':''),{permanent:true,direction:'center',className:'lt'});
     const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 20 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
