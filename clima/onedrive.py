@@ -19,7 +19,7 @@ import requests
 from .config import DATOS
 
 GRAPH = "https://graph.microsoft.com/v1.0"
-VERSION_ESTADO = 6  # súbelo para forzar un reproceso (p. ej. al cambiar el orden de las columnas)
+VERSION_ESTADO = 7  # súbelo para forzar un reproceso (p. ej. al cambiar el orden de las columnas)
 MARCA = DATOS / "onedrive_fuente.json"
 ARCHIVOS = [  # (variable de ruta, ruta por defecto, destino, hojas obligatorias, hojas a conservar o None = todas)
     ("MS_RUTA_PRECIP", "Pajonales/Lotes_2027/Precipitaciones.xlsx", DATOS / "Precipitaciones.xlsx", {"Precipitacion", "Ubicaciones"}, None),
@@ -83,6 +83,12 @@ def _actualizar_estado(h: dict, usuario: str, marcas: dict) -> None:
                 print(f"[estado_lotes] concesiones: {len(conc)} lotes")
             except Exception as e:  # noqa: BLE001
                 print(f"[estado_lotes] AVISO: no se pudieron leer las concesiones: {e}")
+            try:  # siembras abiertas (Consolidado: FECHA DE SIEMBRA + ESTADO DEL LOTE); la edad se calcula en el panel
+                sa = estado_lotes.siembras_abiertas(sr.content)
+                sa.to_csv(DATOS / "Siembras_abiertas.csv", index=False, encoding="utf-8")
+                print(f"[estado_lotes] siembras abiertas: {len(sa)} filas, {sa['lote'].nunique()} lotes")
+            except Exception as e:  # noqa: BLE001
+                print(f"[estado_lotes] AVISO: no se pudieron leer las siembras abiertas: {e}")
             print(f"[estado_lotes] siembra y recolección: {len(cosechas)} lotes con tiquetes, {len(siembras)} con siembra")
         else:
             print(f"[estado_lotes] AVISO: no se pudo descargar «{rsr}» (HTTP {sr.status_code}); sin fechas de siembra/recolección")

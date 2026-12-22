@@ -239,9 +239,7 @@ def seguimiento():
             dias = (hoy - fr.date()).days
         elif c_dias and pd.notna(r[c_dias]) and _num(r[c_dias]) is not None:
             dias = int(_num(r[c_dias]))
-        if ests.lower().startswith("sembr") or pd.notna(fs):
-            cat, dias = "sembrado", ((hoy - fs.date()).days if pd.notna(fs) else None)
-        else:
+        if True:  # la siembra ya no sale del Estado_lotes sino del Consolidado (Siembras_abiertas.csv, más abajo)
             if est.lower() == "entregado":  # los días de un lote entregado quedan fijos: de la recolección a la entrega (caballoneo/láser)
                 dias = (ent.date() - fr.date()).days if (ent is not None and pd.notna(fr)) else None
             cat = "sin_fecha" if dias is None else "p30" if dias <= 30 else "p60" if dias <= 60 else "p90" if dias <= 90 else "p120" if dias <= 120 else "p120m"
@@ -251,7 +249,35 @@ def seguimiento():
                "labores": [n for n, _ in labs], "ult_labor": ult[0] if ult else None, "ult_fecha": ult[1].strftime("%Y-%m-%d") if ult else None,
                "entregado": est.lower() == "entregado", "rec": fr.strftime("%Y-%m-%d") if pd.notna(fr) else None, "siembra": fs.strftime("%Y-%m-%d") if pd.notna(fs) else None}
         out.setdefault(lote.upper(), []).append(reg)
+    _siembras_consolidado(out, hoy)
     return out
+
+
+def _siembras_consolidado(out, hoy):
+    """Siembra = «FECHA DE SIEMBRA» de la hoja Consolidado (ciclo ABIERTO, mismas filas del reporte «Estado del lote»).
+    Edad = hoy − (fecha de siembra + 8 días). Un lote con varias siembras abiertas toma el color de la de mayor área y el popup las lista todas."""
+    f = DATOS / "Siembras_abiertas.csv"
+    if not f.exists():
+        return
+    try:
+        sa = pd.read_csv(f, dtype={"lote": str})
+    except Exception as e:  # noqa: BLE001
+        print(f"[seguimiento] AVISO: no se pudo leer {f.name}: {e}")
+        return
+    por = {}
+    for r in sa.itertuples(index=False):
+        fs = pd.to_datetime(r.fecha_siembra, errors="coerce")
+        if pd.isna(fs) or not str(r.lote).strip():
+            continue
+        edad = (hoy - (fs + pd.Timedelta(days=8)).date()).days
+        por.setdefault(str(r.lote).strip().upper(), []).append({"siembra": fs.strftime("%Y-%m-%d"), "has": None if pd.isna(r.has) else round(float(r.has), 2), "edad": max(edad, 0), "sin_emerg": edad < 0})
+    for lote, filas in por.items():
+        top = max(filas, key=lambda x: (x["has"] or 0, x["siembra"]))
+        base = (out.get(lote) or [{}])[0]
+        reg = {"finca": base.get("finca"), "estado_prep": base.get("estado_prep"), "estado_siembra": "Sembrado", "area": base.get("area"), "dias": top["edad"], "cat": "sembrado",
+               "obs": base.get("obs"), "labores": [], "ult_labor": None, "ult_fecha": None, "entregado": False, "rec": base.get("rec"), "siembra": top["siembra"],
+               "sin_emerg": top["sin_emerg"], "filas": sorted(filas, key=lambda x: x["siembra"])}
+        out[lote] = [reg]
 
 
 def lotes():
@@ -841,7 +867,7 @@ function renderLotes(){
     const T=LMODO==='sie'?SIC:LMODO==='con'?CC:PC,mapaEst=LMODO!=='ver',vacio=cat==='nada'||cat==='no';
     const c=mapaEst?T[cat][0]:(COL[l.estado]||COL.ok);
     const pg=L.polygon(l.polys,{color:mapaEst&&vacio?'#868e96':c,weight:mapaEst&&vacio?1.5:(LMODO==='sie'?3:2.5),fillColor:c,fillOpacity:mapaEst?(vacio?(LMODO==='sie'?.4:.12):(LMODO==='sie'?.9:.55)):.2});
-    const dtxt=sg&&sg.dias!=null?(cat==='sembrado'?sg.dias+' d de sembrado':sg.dias+' d tras recolección'):null;
+    const dtxt=sg&&sg.dias!=null?(cat==='sembrado'?sg.dias+' d de edad':sg.dias+' d tras recolección'):null;
     pg.bindTooltip(l.lote+(sg&&sg.dias!=null&&!vacio?' · '+sg.dias+' d':''),{permanent:true,direction:'center',className:'lt'});
     const av=l.estado==='revisar'?'<br><b style="color:#d9480f">Revisar:</b> el área del Excel y la del dibujo difieren más de 20 %.':l.estado==='sin_excel'?'<br><b style="color:#1971c2">Este lote no está en el Excel de medidas</b> (no se inventa su área).':'';
     const ar=l.area_excel!=null?l.area_excel:(sg&&sg.area!=null?sg.area:null);
@@ -853,7 +879,7 @@ function renderLotes(){
       if(!sg)pop+='<br><span style="color:#666">Sin fila en el seguimiento.</span>';
       else{
         if(sg.obs)pop+='<br><b>Observación:</b> '+sg.obs;
-        if(sg.cat==='sembrado')pop+='<br><b>Siembra:</b> '+(sg.siembra||'–')+(sg.dias!=null?'<br><b>Días desde la siembra:</b> '+sg.dias:'');
+        if(sg.cat==='sembrado'){pop+='<br><b>Siembra:</b> '+(sg.siembra||'–')+(sg.dias!=null?'<br><b>Edad (siembra + 8 días):</b> '+sg.dias+' días'+(sg.sin_emerg?' <span style="color:#666">(aún no cumple los 8 días)</span>':''):'');if((sg.filas||[]).length>1)pop+='<br><b>Siembras abiertas:</b><br>'+sg.filas.map(x=>x.siembra+' · '+(x.has==null?'–':nf(x.has,2)+' ha')+' · '+x.edad+' d').join('<br>')}
         else{
           pop+='<br><b>Estado preparación:</b> '+(sg.entregado?'Entregado':(sg.labores&&sg.labores.length?sg.labores.join(', '):(sg.estado_prep||'Tamo')));
           if(!sg.entregado)pop+='<br><b>Última labor:</b> '+(sg.ult_fecha?sg.ult_fecha+' <span style="color:#666">('+sg.ult_labor+')</span>':'sin labores');
@@ -887,7 +913,7 @@ function pintaTabla(){
     const est=estadoLote(r);
     const lab=!g?'–':sem?'–':(g.labores&&g.labores.length?g.labores.join(', '):'–');
     const ul=!g||sem||g.entregado?'–':(g.ult_fecha||'–');
-    const d=!g||g.dias==null?'–':g.dias+(sem?' (siembra)':g.entregado?' (a la entrega)':'');
+    const d=!g||g.dias==null?'–':g.dias+(sem?' (edad)':g.entregado?' (a la entrega)':'');
     return `<tr class="${r.en_mapa?'go':''}" ${r.en_mapa?`onclick="irLote('${r.lote}')"`:''}><td><b>${r.lote}</b></td><td>${r.hacienda}</td><td>${nf(r.area_ha,2)}</td><td>${r.concesion||'Sin concesión'}</td><td>${est}</td><td>${lab}</td><td>${ul}</td><td>${g&&g.rec||'–'}</td><td>${d}</td><td>${g&&g.siembra||'–'}</td><td>${g&&g.obs||''}</td></tr>`};
   $('lttab').innerHTML='<table><thead><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Concesión</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr></thead><tbody>'+x.map(fila).join('')+'</tbody></table>'}
 function irLote(c){const pg=LPOLY[c];if(!pg||!LMAP)return;$('mlotes').scrollIntoView({behavior:'smooth',block:'center'});LMAP.fitBounds(pg.getBounds(),{padding:[60,60],maxZoom:17,animate:false});setTimeout(()=>pg.openPopup(),150)}

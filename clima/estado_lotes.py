@@ -141,6 +141,23 @@ def concesiones(sr_bytes: bytes) -> dict:
     return {l: max(Counter(vs).items(), key=lambda kv: (kv[1], max(i for i, x in enumerate(vs) if x == kv[0])))[0] for l, vs in por.items()}
 
 
+def siembras_abiertas(sr_bytes: bytes) -> "pd.DataFrame":
+    """Siembras con ciclo abierto desde la hoja «Consolidado» de «Siembra y recolección.xlsx» (mismas filas del reporte
+    «Estado del lote»: SEMBRADO o con edad 0-30 … 90-120, y ESTADO = ABIERTO). Columnas: lote, has, fecha_siembra (FECHA DE SIEMBRA tal cual).
+    La edad se calcula en el panel como hoy − (fecha de siembra + 8 días). No incluye datos de personal."""
+    c = pd.read_excel(io.BytesIO(sr_bytes), sheet_name="Consolidado", nrows=80000,
+                      usecols=["LOTE", "FECHA DE SIEMBRA", "ESTADO", "ESTADO DEL LOTE", "HAS DEL ESTADO"])
+    c = c[c["LOTE"].notna()].copy()
+    est = c["ESTADO DEL LOTE"].astype(str).str.strip().str.upper().str.replace(" ", "", regex=False)
+    ok = est.isin({"SEMBRADO", "0-30", "30-60", "60-90", "90-120"}) & (c["ESTADO"].astype(str).str.strip().str.upper() == "ABIERTO")
+    c = c[ok]
+    c["fecha_siembra"] = pd.to_datetime(c["FECHA DE SIEMBRA"], errors="coerce")
+    c = c[c["fecha_siembra"].notna()]
+    out = pd.DataFrame({"lote": c["LOTE"].map(_lote_norm), "has": pd.to_numeric(c["HAS DEL ESTADO"], errors="coerce"),
+                        "fecha_siembra": c["fecha_siembra"].dt.strftime("%Y-%m-%d")})
+    return out.sort_values(["lote", "fecha_siembra"]).reset_index(drop=True)
+
+
 def _medidas() -> dict:
     f = DATOS / "Medidas_lotes.xlsx"
     if not f.exists():
