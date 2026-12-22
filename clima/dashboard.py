@@ -596,8 +596,8 @@ p.meta{margin:8px 12px}
 </style>
 <header><h1>Gestión Agrícola Organización Pajonales</h1><small id=gen>Cargando…</small></header>
 <main>
-<div class=tabs id=vistas><button id=vb_lotes onclick="vista('lotes')">Lotes</button><button id=vb_clima class=on onclick="vista('clima')">Clima</button></div>
-<div id=vclima>
+<div class=tabs id=vistas><button id=vb_lotes class=on onclick="vista('lotes')">Lotes</button><button id=vb_clima onclick="vista('clima')">Clima</button></div>
+<div id=vclima hidden>
 <div class=tabs id=tabs></div>
 <div id=herow></div>
 <section class=dk><h2>Pronóstico de lluvia – próximos 7 días</h2>
@@ -622,7 +622,7 @@ p.meta{margin:8px 12px}
 <section><h2>¿Acertó el pronóstico? (contra estaciones automáticas)</h2><div id=ver></div></section>
 <p class=meta>Pluviómetros manuales: solo referencia por zona e histórico (no validan el pronóstico). <a href="detalle.html">Ver tablas de detalle</a>. La página se actualiza sola cada 5 min.</p>
 </div>
-<div id=vlotes hidden>
+<div id=vlotes>
 <section><h2>Lotes</h2>
 <div class=meta>Mapa para navegar por las haciendas y sus lotes. Toca un lote para ver sus datos. Hacienda y área salen del Excel de medidas.</div>
 <div class=mctl id=lctl></div>
@@ -804,7 +804,7 @@ let LMAP=null,LCAPA=null,LFIT=false,LPOLY={},LMODO='est',LCONC='';
 function vista(v){
   $('vclima').hidden=v!=='clima';$('vlotes').hidden=v!=='lotes';
   $('vb_clima').className=v==='clima'?'on':'';$('vb_lotes').className=v==='lotes'?'on':'';
-  try{history.replaceState(null,'',v==='lotes'?'#lotes':location.pathname+location.search)}catch(e){}
+  try{history.replaceState(null,'',v==='clima'?'#clima':location.pathname+location.search)}catch(e){}
   if(v==='lotes')renderLotes();else if(MAP)setTimeout(()=>MAP.invalidateSize(),50)}
 function renderLotes(){
   const el=$('mlotes');
@@ -889,5 +889,5 @@ function pintaTabla(){
   $('lttab').innerHTML='<table><thead><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Concesión</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr></thead><tbody>'+x.map(fila).join('')+'</tbody></table>'}
 function irLote(c){const pg=LPOLY[c];if(!pg||!LMAP)return;$('mlotes').scrollIntoView({behavior:'smooth',block:'center'});LMAP.fitBounds(pg.getBounds(),{padding:[60,60],maxZoom:17,animate:false});setTimeout(()=>pg.openPopup(),150)}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
-cargar().then(()=>{if(location.hash==='#lotes')vista('lotes')});setInterval(cargar,300000);
+cargar().then(()=>vista(location.hash==='#clima'?'clima':'lotes'));setInterval(cargar,300000);
 </script></html>'''
