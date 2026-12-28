@@ -933,7 +933,14 @@ function pintaTabla(){
     const ul=!g||sem||g.entregado?'–':(g.ult_fecha||'–');
     const d=!g||g.dias==null?'–':g.dias+(sem?' (edad)':g.entregado?' (a la entrega)':'');
     return `<tr class="${r.en_mapa?'go':''}" ${r.en_mapa?`onclick="irLote('${r.lote}')"`:''}><td><b>${r.lote}</b></td><td>${r.hacienda}</td><td>${nf(r.area_ha,2)}</td><td>${r.concesion||'Sin concesión'}</td><td>${est}</td><td>${lab}</td><td>${ul}</td><td>${g&&g.rec||'–'}</td><td>${d}</td><td>${g&&g.siembra||'–'}</td><td>${g&&g.obs||''}</td></tr>`};
-  $('lttab').innerHTML='<table><thead><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Concesión</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr></thead><tbody>'+x.map(fila).join('')+'</tbody></table>'}
+  window.LEXP=x.map(r=>{const g=r.seg||null,sem=g&&g.cat==='sembrado';return [r.lote,r.hacienda,r.area_ha==null?'':r.area_ha,r.concesion||'Sin concesión',estadoLote(r),!g||sem?'':(g.labores||[]).join(', '),!g||sem||g.entregado?'':(g.ult_fecha||''),g&&g.rec||'',!g||g.dias==null?'':g.dias,g&&g.siembra||'',g&&g.obs||'']});
+  $('lttab').innerHTML='<div class=meta style="margin:6px 0"><button id=lexp onclick="exportaLotes()">⬇ Exportar tabla filtrada (Excel/CSV)</button> '+x.length+' lotes</div><table><thead><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Concesión</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr></thead><tbody>'+x.map(fila).join('')+'</tbody></table>'}
+function exportaLotes(){const H=['Lote','Hacienda','Área (ha)','Concesión','Estado','Labores','Última labor','Recolección','Días','Siembra','Observación'];
+  const q=v=>{v=String(v==null?'':v);return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const fl=[LF.h&&'Hacienda: '+LF.h,LF.c&&'Concesión: '+LF.c,LF.e&&'Estado: '+LF.e,LF.s&&'Siembra: '+LF.s,LF.q&&'Búsqueda: '+LF.q].filter(Boolean);
+  const csv='\ufeff'+[H].concat(window.LEXP||[]).map(r=>r.map(q).join(';')).join('\r\n')+'\r\n';
+  const b=new Blob([csv],{type:'text/csv;charset=utf-8'}),a=document.createElement('a'),d=new Date().toISOString().slice(0,10);
+  a.href=URL.createObjectURL(b);a.download='Lotes_filtrados_'+d+(fl.length?'_'+fl.join('_').replace(/[^\w\-ÁÉÍÓÚáéíóúñÑ]+/g,'-'):'')+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function irLote(c){const pg=LPOLY[c];if(!pg||!LMAP)return;$('mlotes').scrollIntoView({behavior:'smooth',block:'center'});LMAP.fitBounds(pg.getBounds(),{padding:[60,60],maxZoom:17,animate:false});setTimeout(()=>pg.openPopup(),150)}
 async function cargar(){try{const r=await fetch('datos.json?'+Date.now());D=await r.json();if(!F)F=D.fincas[0];render();try{renderMapa()}catch(e2){$('mapa').innerHTML='<p class=meta>Error al dibujar el mapa: '+e2.message+'</p>'}}catch(e){$('gen').textContent='No se pudo cargar datos.json'}}
 cargar().then(()=>vista(location.hash==='#clima'?'clima':'lotes'));setInterval(cargar,300000);
