@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 from .config import DATOS, DOCS, FINCAS, ESTACION_FINCA, ZONA
 from . import mapa as _mapa
+from .verificacion import curva_p5 as _curva_p5, aplicar_p5 as _aplicar_p5
 
 IDEAM_REG_DIA = 144
 
@@ -45,6 +46,7 @@ def _factores():
 def pronostico(hoy):
     cd = _clim_diaria()
     fac = _factores()
+    cur5 = _curva_p5(_leer("verificacion_diaria"))
     pm = {}
     if not _leer("ensemble_historico").empty:
         _e = _leer("ensemble_historico")
@@ -82,11 +84,14 @@ def pronostico(hoy):
                          "fecha": k, "media_mm": _num(r.media_mm), "p10_mm": _num(r.p10_mm), "p90_mm": _num(r.p90_mm),
                          "p1": _num(r.prob_ge_1mm_pct), "p5": _num(r.prob_ge_5mm_pct),
                          "p10": _num(r.prob_ge_10mm_pct), "p20": _num(r.prob_ge_20mm_pct),
+                         "p5_aj": _aplicar_p5(cur5, r.prob_ge_5mm_pct),
                          "metno_mm": _num(getattr(x, "metno_mm", None)) if x is not None else None,
                          "tmin": _num(getattr(x, "tmin_c", None)) if x is not None else None,
                          "tmax": _num(getattr(x, "tmax_c", None)) if x is not None else None,
                          "viento": _num(getattr(x, "viento_ms_media", None)) if x is not None else None})
-        out[finca] = {"generado_utc": str(ens.generado_utc.iloc[0]), "dias": dias}
+        out[finca] = {"generado_utc": str(ens.generado_utc.iloc[0]), "dias": dias,
+                      "curva5": [{"desde": int(c.desde), "hasta": int(c.hasta), "n": int(c.n), "k": int(c.llovio_5mm), "real": _num(c.real_pct),
+                                  "aj": _num(c.ajustada_pct)} for c in cur5.itertuples()]}
     return out
 
 
@@ -431,11 +436,12 @@ def verificacion():
         item = {"fuente": f"{fuente} {est}", "obs_hasta": str(ok.fecha.max()) if not ok.empty else None, "dias": [], "resumen": []}
         if not d.empty:
             x = d[d.finca == finca].sort_values(["fecha", "lead_dias"], ascending=[False, True]).head(90)
-            item["dias"] = [{"fecha": str(r_.fecha), "lead": int(r_.lead_dias), "pron": _num(r_.pron_media_mm), "prob": _num(r_.pron_prob_ge1mm_pct),
+            item["dias"] = [{"fecha": str(r_.fecha), "lead": int(r_.lead_dias), "pron": _num(r_.pron_media_mm), "prob": _num(r_.pron_prob_ge1mm_pct), "prob5": _num(getattr(r_, "pron_prob_ge5mm_pct", None)),
                              "met": _num(getattr(r_, "metno_mm", None)), "obs": _num(r_.obs_mm)} for r_ in x.itertuples()]
         if not r.empty:
             item["resumen"] = [{"lead": int(q.lead_dias), "n": int(q.n_dias), "obs": _num(q.obs_media_mm), "mae": _num(q.mae_ensemble_mm),
-                                "sesgo": _num(q.sesgo_ensemble_mm), "mae_met": _num(q.mae_metno_mm), "brier": _num(q.brier_ge1mm)}
+                                "sesgo": _num(q.sesgo_ensemble_mm), "mae_met": _num(q.mae_metno_mm), "brier": _num(q.brier_ge1mm), "brier5": _num(getattr(q, "brier_ge5mm", None)),
+                                "p5m": _num(getattr(q, "p5_pron_media_pct", None)), "p5r": _num(getattr(q, "p5_real_pct", None))}
                                for q in r[r.finca == finca].itertuples()]
         out[finca] = item
     return out
@@ -638,7 +644,7 @@ p.meta{margin:8px 12px}
 <div class=tabs id=tabs></div>
 <div id=herow></div>
 <section class=dk><h2>Pronóstico de lluvia – próximos 7 días</h2>
-<div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea: probabilidad de ≥1 mm. Probabilidad = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
+<div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea: probabilidad de lluvia ≥5 mm (ajustada con la lluvia real medida por las estaciones automáticas). Probabilidad bruta = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
 <div id=pron></div></section>
 <section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora class=rains></div></section>
 <div class=cols>
@@ -714,18 +720,18 @@ function render(){
   const p=(D.pronostico[F]||{}).dias||[];
   if(!p.length)$('pron').innerHTML='<p>Sin pronóstico guardado todavía.</p>';
   else{const lab=p.map(x=>dl(x.fecha));
-    $('pron').innerHTML=svgBars(p.map(x=>x.media_mm),lab,{lo:p.map(x=>x.p10_mm),hi:p.map(x=>x.p90_mm),prob:p.map(x=>x.p1)})+
-    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Ajustada con tu histórico (mm, exp.)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥1 mm</th><th>≥5 mm</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
-    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.media_aj_mm)}</td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
-    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. «Ajustada» = media de cada modelo × su factor mensual (lluvia observada / pronosticada en tus pluviómetros); experimental. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`}
+    $('pron').innerHTML=svgBars(p.map(x=>x.media_mm),lab,{lo:p.map(x=>x.p10_mm),hi:p.map(x=>x.p90_mm),prob:p.map(x=>x.p5_aj!=null?x.p5_aj:x.p5)})+
+    '<table><tr><th>Día</th><th>Lluvia media (mm)</th><th>Ajustada con tu histórico (mm, exp.)</th><th>Rango P10–P90</th><th>MET Norway (mm)</th><th>≥5 mm ajustada</th><th>≥1 mm (bruta)</th><th>≥5 mm (bruta)</th><th>≥10 mm</th><th>≥20 mm</th><th>Normal histórica: ≥1 mm</th><th>Normal: mm/día</th></tr>'+
+    p.map(x=>`<tr><td>${dl(x.fecha)}</td><td><b>${nf(x.media_mm)}</b></td><td>${nf(x.media_aj_mm)}</td><td>${nf(x.p10_mm)} – ${nf(x.p90_mm)}</td><td>${nf(x.metno_mm)}</td>`+[x.p5_aj,x.p1,x.p5,x.p10,x.p20].map(q=>`<td style="background:rgba(31,111,209,${(q||0)/130})">${q==null?'–':Math.round(q)+'%'}</td>`).join('')+`<td>${x.clim_p1==null?'–':Math.round(x.clim_p1)+'%'}</td><td>${nf(x.clim_media_mm)}</td></tr>`).join('')+'</table>'+
+    `<p class=meta>«Normal histórica» = promedio 2010–2025 de los pluviómetros de la finca para esa época (±7 días); sirve para comparar, no para validar. «Ajustada» = media de cada modelo × su factor mensual (lluvia observada / pronosticada en tus pluviómetros); experimental. Pronóstico generado ${(D.pronostico[F]||{}).generado_utc||''} (UTC).</p>`+(((D.pronostico[F]||{}).curva5||[]).length?`<p class=meta><b>Ajuste de ≥5 mm con lluvia real</b> (estaciones automáticas, se recalcula con cada día nuevo; promedio de ambas fincas y de 1 a 9 días de anticipación): `+D.pronostico[F].curva5.map(c=>`si los modelos dicen ${c.desde}–${c.hasta} % → llovió ≥5 mm ${c.n?Math.round(c.real)+' % ('+c.k+' de '+c.n+' días)':'sin días'} → se muestra ${Math.round(c.aj)} %`).join(' · ')+`.</p>`:'')}
   // verificación
   const V=(D.verificacion||{})[F];
   if(V&&V.dias.length){
     const l1=V.dias.filter(x=>x.lead===1&&x.obs!=null);
-    const ac=l1.filter(x=>(x.prob>=50)===(x.obs>=1)).length;
-    let t=`<p>Estación de referencia: <b>${V.fuente}</b>. Días comparados (pronóstico de 1 día antes): <b>${l1.length}</b>`+(l1.length?` · acertó si llovería o no (≥1 mm) en <b>${ac}</b> de ${l1.length} días (${Math.round(100*ac/l1.length)} %)`:'')+'.</p>';
-    if(V.resumen.length)t+='<table><tr><th>Días de anticipación</th><th>Días comparados</th><th>Lluvia medida (media mm)</th><th>Error medio (mm)</th><th>Sesgo (mm; + = pronostica de más)</th><th>Error MET Norway (mm)</th><th>Brier ≥1 mm (0 mejor; 0,25 = azar)</th></tr>'+V.resumen.map(q=>`<tr><td>${q.lead}</td><td>${q.n}</td><td>${nf(q.obs)}</td><td>${nf(q.mae)}</td><td>${nf(q.sesgo)}</td><td>${nf(q.mae_met)}</td><td>${nf(q.brier,3)}</td></tr>`).join('')+'</table>';
-    t+='<p><b>Día a día</b> (más recientes primero)</p><table><tr><th>Día</th><th>Anticipación</th><th>Pronóstico (mm)</th><th>Prob. ≥1 mm</th><th>MET Norway (mm)</th><th>Medido (mm)</th><th>Resultado</th></tr>'+V.dias.slice(0,30).map(x=>`<tr><td>${dl(x.fecha)}</td><td>${x.lead} d</td><td>${nf(x.pron)}</td><td>${x.prob==null?'–':Math.round(x.prob)+'%'}</td><td>${nf(x.met)}</td><td><b>${nf(x.obs)}</b></td><td>${x.obs==null||x.prob==null?'–':((x.prob>=50)===(x.obs>=1)?'✔ acertó':'✘ falló')}</td></tr>`).join('')+'</table><p class=meta>Solo días completos de la estación. Resultado: acierta si la probabilidad de ≥1 mm fue ≥ 50 % y llovió ≥ 1 mm, o fue < 50 % y no llovió.</p>';
+    const l5=l1.filter(x=>x.prob5!=null),ac=l5.filter(x=>(x.prob5>=50)===(x.obs>=5)).length;
+    let t=`<p>Estación de referencia: <b>${V.fuente}</b>. Días comparados (pronóstico de 1 día antes): <b>${l1.length}</b>`+(l1.length?` · acertó si llovería o no (≥5 mm) en <b>${ac}</b> de ${l5.length} días (${l5.length?Math.round(100*ac/l5.length):0} %)`:'')+'.</p>';
+    if(V.resumen.length)t+='<table><tr><th>Días de anticipación</th><th>Días comparados</th><th>Lluvia medida (media mm)</th><th>Error medio (mm)</th><th>Sesgo (mm; + = pronostica de más)</th><th>Error MET Norway (mm)</th><th>Brier ≥5 mm (0 mejor)</th><th>Dijo ≥5 mm (media bruta)</th><th>Llovió ≥5 mm (real)</th></tr>'+V.resumen.map(q=>`<tr><td>${q.lead}</td><td>${q.n}</td><td>${nf(q.obs)}</td><td>${nf(q.mae)}</td><td>${nf(q.sesgo)}</td><td>${nf(q.mae_met)}</td><td>${nf(q.brier5,3)}</td><td>${q.p5m==null?'–':Math.round(q.p5m)+'%'}</td><td>${q.p5r==null?'–':Math.round(q.p5r)+'%'}</td></tr>`).join('')+'</table>';
+    t+='<p><b>Día a día</b> (más recientes primero)</p><table><tr><th>Día</th><th>Anticipación</th><th>Pronóstico (mm)</th><th>Prob. ≥5 mm (bruta)</th><th>MET Norway (mm)</th><th>Medido (mm)</th><th>Resultado</th></tr>'+V.dias.slice(0,30).map(x=>`<tr><td>${dl(x.fecha)}</td><td>${x.lead} d</td><td>${nf(x.pron)}</td><td>${x.prob5==null?'–':Math.round(x.prob5)+'%'}</td><td>${nf(x.met)}</td><td><b>${nf(x.obs)}</b></td><td>${x.obs==null||x.prob5==null?'–':((x.prob5>=50)===(x.obs>=5)?'✔ acertó':'✘ falló')}</td></tr>`).join('')+'</table><p class=meta>Solo días completos de la estación. Resultado: acierta si la probabilidad de ≥5 mm fue ≥ 50 % y llovió ≥ 5 mm, o fue < 50 % y no llegó a 5 mm.</p>';
     $('ver').innerHTML=t}
   else $('ver').innerHTML=`<p>Todavía no hay días comparables para ${F}. Se compara contra <b>${V?V.fuente:'la estación'}</b>, solo con días completos y pronósticos emitidos antes de cada día.</p><p class=meta>Último día con lectura completa de esa estación: ${V&&V.obs_hasta?V.obs_hasta:'ninguno aún'}. Los pronósticos guardados empiezan el 2026-12-09.</p>`;
   // estado de las estaciones
