@@ -645,7 +645,7 @@ p.meta{margin:8px 12px}
 <div class=tabs id=tabs></div>
 <div id=herow></div>
 <section class=dk><h2>Pronóstico de lluvia – próximos 7 días</h2>
-<div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea naranja (franja superior, 0–100 %): probabilidad de lluvia ≥5 mm (ajustada con la lluvia real medida por las estaciones automáticas). Probabilidad bruta = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
+<div class=meta>Barras: lluvia esperada (media, mm) con rango P10–P90. Línea naranja (franja superior): probabilidad de lluvia ≥5 mm (ajustada con la lluvia real medida por las estaciones automáticas). Probabilidad bruta = % de miembros de los modelos (ECMWF + GEFS) con lluvia diaria ≥ umbral.</div>
 <div id=pron></div></section>
 <section><h2>¿Está lloviendo ahora? (estaciones Davis)</h2><div id=llahora class=rains></div></section>
 <div class=cols>
@@ -695,7 +695,6 @@ function svgBars(vals,labels,opt={}){
       s+=`<line x1="${cx}" x2="${cx}" y1="${yl}" y2="${yh}" stroke="#1b2430" stroke-width="1.5"/><line x1="${cx-5}" x2="${cx+5}" y1="${yh}" y2="${yh}" stroke="#1b2430"/><line x1="${cx-5}" x2="${cx+5}" y1="${yl}" y2="${yl}" stroke="#1b2430"/>`}
     s+=`<text x="${pl+i*bw+bw/2}" y="${H-pb+14}" font-size="11" text-anchor="middle" fill="#444">${labels[i]}</text>`;});
   if(opt.prob){let pts='';const y0=50,y1=16;
-    s+=`<line x1="${pl}" x2="${W-pr}" y1="${y0}" y2="${y0}" stroke="#e5e9ef"/><line x1="${pl}" x2="${W-pr}" y1="${y1}" y2="${y1}" stroke="#e5e9ef" stroke-dasharray="3 3"/><text x="${pl-4}" y="${y0+4}" font-size="10" text-anchor="end" fill="#e8590c">0%</text><text x="${pl-4}" y="${y1+4}" font-size="10" text-anchor="end" fill="#e8590c">100%</text>`;
     opt.prob.forEach((p,i)=>{if(p==null)return;const x=pl+i*bw+bw/2,y=y0-(y0-y1)*p/100;pts+=`${x},${y} `;s+=`<circle cx="${x}" cy="${y}" r="4" fill="#e8590c"/><text x="${x}" y="${y-8}" font-size="11" text-anchor="middle" fill="#e8590c">${Math.round(p)}%</text>`});
     s+=`<polyline points="${pts}" fill="none" stroke="#e8590c" stroke-width="2"/>`}
   return s+'</svg>'}
