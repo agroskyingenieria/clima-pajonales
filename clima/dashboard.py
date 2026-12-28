@@ -665,7 +665,7 @@ p.meta{margin:8px 12px}
 <div class=mctl id=lctl></div>
 <div class=lwrap><div id=mlotes></div><div id=lley class=lside></div></div></section>
 <section><h2>Información de los lotes</h2>
-<div class=lbar><div class=mctl><select id=lthac></select><select id=lte><option value="">Todos los estados</option><option>Tamo</option><option>En proceso</option><option>Entregado</option><option>Sembrado</option><option>Sin registro</option></select><select id=ltc></select><input id=ltq placeholder="Buscar lote…"></div>
+<div class=lbar><div class=mctl><select id=lthac></select><select id=lte><option value="">Todos los estados</option><option>Tamo</option><option>En proceso</option><option>Entregado</option><option>Sembrado</option><option>Sin registro</option></select><select id=ltc></select><select id=lts><option value="">Todas las siembras</option><option value="s30">Sembrado · 0 a 30 días</option><option value="s60">Sembrado · 31 a 60 días</option><option value="s90">Sembrado · 61 a 90 días</option><option value="s120">Sembrado · 91 días o más</option><option value="no">Sin siembra registrada</option></select><input id=ltq placeholder="Buscar lote…"></div>
 <div id=lcard class=lcard></div></div>
 <div id=lttab class=ltab></div></section>
 </div>
@@ -837,9 +837,10 @@ function renderMapa(){
     `<br>Blanco en el Excel = no llovió (0 mm) · «-» = sin lectura · día sin fila = no llovió. Último día cargado: ${dl(M.ultimo_dia)}.`;
   $('mavisos').innerHTML=(M.avisos||[]).map(a=>`<div class=warn>Fila ${a.fila_excel} del Excel tiene la fecha <b>${a.fecha_en_excel}</b>, que está en el futuro: no se usó y no se corrigió por mi cuenta. ${a.dias_inciertos?'Los días '+a.dias_inciertos.split(';').map(dl).join(', ')+' quedan como «sin confirmar», no como 0 mm. ':''}Corrige esa fecha en Precipitaciones.xlsx y se arregla sola.</div>`).join('');
 }
-let LMAP=null,LCAPA=null,LFIT=false,LPOLY={},LMODO='est',LF={h:'',c:'',e:'',q:''};
-function setF(k,v){LF[k]=v;[['h','lthac','lfin'],['c','ltc','lconc'],['e','lte','lmest'],['q','ltq','ltq']].forEach(([kk,a,b])=>{if(kk===k){if($(a))$(a).value=v;if($(b))$(b).value=v}});renderLotes();if(k!=='q'&&LCAPA&&LCAPA.getLayers().length)LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false})}
-function pasa(r){const g=Array.isArray(r.seg)?r.seg[0]:r.seg;return(!LF.h||r.hacienda===LF.h)&&(!LF.c||(r.concesion||'Sin concesión')===LF.c)&&(!LF.e||estadoLote({seg:g||null})===LF.e)&&(!LF.q||String(r.lote).toUpperCase().includes(LF.q.toUpperCase()))}
+let LMAP=null,LCAPA=null,LFIT=false,LPOLY={},LMODO='est',LF={h:'',c:'',e:'',s:'',q:''};
+function setF(k,v){LF[k]=v;[['h','lthac','lfin'],['c','ltc','lconc'],['e','lte','lmest'],['s','lts','lsie'],['q','ltq','ltq']].forEach(([kk,a,b])=>{if(kk===k){if($(a))$(a).value=v;if($(b))$(b).value=v}});renderLotes();if(k!=='q'&&LCAPA&&LCAPA.getLayers().length)LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false})}
+function sBand(g){if(!g||g.cat!=='sembrado'||g.dias==null)return 'no';const d=g.dias;return d<=30?'s30':d<=60?'s60':d<=90?'s90':'s120'}
+function pasa(r){const g=Array.isArray(r.seg)?r.seg[0]:r.seg;return(!LF.h||r.hacienda===LF.h)&&(!LF.c||(r.concesion||'Sin concesión')===LF.c)&&(!LF.e||estadoLote({seg:g||null})===LF.e)&&(!LF.s||sBand(g)===LF.s)&&(!LF.q||String(r.lote).toUpperCase().includes(LF.q.toUpperCase()))}
 function vista(v){
   $('vclima').hidden=v!=='clima';$('vlotes').hidden=v!=='lotes';
   $('vb_clima').className=v==='clima'?'on':'';$('vb_lotes').className=v==='lotes'?'on':'';
@@ -856,9 +857,9 @@ function renderLotes(){
     const ps=Object.values(fc);
     if(ps.length)LMAP.fitBounds(ps,{padding:[60,60],maxZoom:14});else LMAP.setView([4.82,-74.82],11);
     Object.entries(fc).forEach(([n,c])=>L.marker(c).bindTooltip('Hacienda '+n,{permanent:true,direction:'top'}).addTo(LMAP));
-    $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lm_est>Mapa preparación</button><button id=lm_sie>Mapa siembras</button><button id=lm_con>Mapa concesiones</button><select id=lfin></select><select id=lconc></select><select id=lmest></select><button id=lclr>Quitar filtros</button>';
+    $('lctl').innerHTML='<button id=lall>Ver todo</button><button id=lm_est>Mapa preparación</button><button id=lm_sie>Mapa siembras</button><button id=lm_con>Mapa concesiones</button><select id=lfin></select><select id=lconc></select><select id=lmest></select><select id=lsie></select><button id=lclr>Quitar filtros</button>';
     const mb=()=>{[['est','lm_est'],['sie','lm_sie'],['con','lm_con']].forEach(([m,i])=>{$(i).style.fontWeight=LMODO===m?'700':'400';$(i).style.outline=LMODO===m?'2px solid #1c7ed6':''})};
-    [['est','lm_est'],['sie','lm_sie'],['con','lm_con']].forEach(([m,i])=>$(i).onclick=()=>{LMODO=m;mb();renderLotes()});$('lfin').onchange=()=>setF('h',$('lfin').value);$('lconc').onchange=()=>setF('c',$('lconc').value);$('lmest').onchange=()=>setF('e',$('lmest').value);$('lclr').onclick=()=>{LF={h:'',c:'',e:'',q:''};['lthac','lfin','ltc','lconc','lte','lmest','ltq'].forEach(i=>{if($(i))$(i).value=''});renderLotes();if(LCAPA&&LCAPA.getLayers().length)LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false})};mb();
+    [['est','lm_est'],['sie','lm_sie'],['con','lm_con']].forEach(([m,i])=>$(i).onclick=()=>{LMODO=m;mb();renderLotes()});$('lfin').onchange=()=>setF('h',$('lfin').value);$('lconc').onchange=()=>setF('c',$('lconc').value);$('lmest').onchange=()=>setF('e',$('lmest').value);$('lsie').onchange=()=>setF('s',$('lsie').value);$('lclr').onclick=()=>{LF={h:'',c:'',e:'',s:'',q:''};['lthac','lfin','ltc','lconc','lte','lmest','lts','lsie','ltq'].forEach(i=>{if($(i))$(i).value=''});renderLotes();if(LCAPA&&LCAPA.getLayers().length)LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false})};mb();
     $('lall').onclick=()=>{const q=Object.values(fc);if(q.length)LMAP.fitBounds(q,{padding:[60,60],maxZoom:14})};
   }
   // lotes: geometría + medidas del Excel
@@ -870,7 +871,7 @@ function renderLotes(){
   const SIC={s30:['#8b4513','Sembrado · 0 a 30 días'],s60:['#0b5d1e','31 a 60 días'],s90:['#2bff6e','61 a 90 días'],s120:['#ffe600','91 días en adelante'],no:['#adb5bd','Sin siembra registrada']};
   const cn=l=>l.concesion||'Sin concesión',CPAL=['#e03131','#1c7ed6','#2f9e44','#f08c00','#7048e8','#0c8599','#c2255c','#5c940d','#9c36b5','#e8590c','#495057','#d6336c'];
   const CC={};[...new Set(LT.map(cn))].filter(k=>k!=='Sin concesión').sort().forEach((k,i)=>CC[k]=[CPAL[i%CPAL.length],k]);CC['Sin concesión']=['#adb5bd','Sin concesión'];
-  const sel0=$('lconc');if(sel0&&!sel0.dataset.ok&&LT.length){sel0.dataset.ok=1;$('lfin').innerHTML='<option value="">Todas las haciendas</option>'+[...new Set(TB.map(r=>r.hacienda))].sort().map(h=>'<option>'+h+'</option>').join('');$('lmest').innerHTML=$('lte').innerHTML;sel0.innerHTML='<option value="">Todas las concesiones</option>'+Object.keys(CC).map(k=>'<option>'+k+'</option>').join('')}
+  const sel0=$('lconc');if(sel0&&!sel0.dataset.ok&&LT.length){sel0.dataset.ok=1;$('lfin').innerHTML='<option value="">Todas las haciendas</option>'+[...new Set(TB.map(r=>r.hacienda))].sort().map(h=>'<option>'+h+'</option>').join('');$('lmest').innerHTML=$('lte').innerHTML;$('lsie').innerHTML='<option value="">Todas las siembras</option><option value="s30">Sembrado · 0 a 30 días</option><option value="s60">Sembrado · 31 a 60 días</option><option value="s90">Sembrado · 61 a 90 días</option><option value="s120">Sembrado · 91 días o más</option><option value="no">Sin siembra registrada</option>';sel0.innerHTML='<option value="">Todas las concesiones</option>'+Object.keys(CC).map(k=>'<option>'+k+'</option>').join('')}
   const sc=x=>{if(!x||x.cat!=='sembrado')return 'no';const d=x.dias;return d==null?'no':d<=30?'s30':d<=60?'s60':d<=90?'s90':'s120'};
   const cnt={};
   LT.forEach(l=>{
@@ -906,13 +907,13 @@ function renderLotes(){
   const TL=LMODO==='sie'?SIC:LMODO==='con'?CC:PC;
   const ha={};LT.forEach(l=>{if(!pasa(l))return;const sg=l.seg&&l.seg.length?l.seg[0]:null;let c=sg?sg.cat:'nada';if(LMODO==='sie')c=sc(sg);if(LMODO==='con')c=cn(l);const a=l.area_excel!=null?l.area_excel:(sg&&sg.area!=null?sg.area:0);ha[c]=(ha[c]||0)+a});
   const nota=LMODO==='con'?'Concesión de cada lote según la hoja Consolidado de «Siembra y recolección» (la más frecuente en sus ciclos).':LMODO==='sie'?'Días desde la siembra hasta hoy.':'Días desde la recolección hasta hoy (cambian a diario); en lotes entregados, de la recolección a la entrega (fijos). Los lotes sembrados van en azul.';
-  const nT=Object.values(cnt).reduce((a,b)=>a+b,0),aT=Object.values(ha).reduce((a,b)=>a+b,0),fl=[LF.h,LF.c,LF.e,LF.q&&('lote «'+LF.q+'»')].filter(Boolean).join(' · ');
+  const nT=Object.values(cnt).reduce((a,b)=>a+b,0),aT=Object.values(ha).reduce((a,b)=>a+b,0),fl=[LF.h,LF.c,LF.e,LF.s&&$('lsie').selectedOptions[0].text,LF.q&&('lote «'+LF.q+'»')].filter(Boolean).join(' · ');
   $('lley').innerHTML=!LT.length?'':LMODO!=='ver'?'<h3>Convenciones</h3><div class=it style="background:#eef4fb;border-radius:8px;padding:6px 8px"><span><b style="font-size:17px">Área total: '+nf(aT,1)+' ha</b><small><b>'+nT+'</b> lotes'+(fl?' · Filtros: '+fl:' · sin filtros')+'</small></span></div>'+Object.keys(TL).filter(k=>cnt[k]).map(k=>'<div class=it><span class=chipl style="background:'+TL[k][0]+'"></span><span>'+TL[k][1]+'<small><b>'+cnt[k]+'</b> lotes · <b>'+nf(ha[k]||0,1)+'</b> ha</small></span></div>').join('')+(((LD.seg_sin_dibujo||[]).length)?'<div style="margin-top:6px"><b>Sin dibujo en el mapa:</b> '+LD.seg_sin_dibujo.join(', ')+'.</div>':''):'<h3>Convenciones</h3><div class=it><span class=chipl style="background:#ffd43b"></span>Excel y dibujo coinciden</div><div class=it><span class=chipl style="background:#ff922b"></span>Revisar (difieren &gt; 20 %)</div><div class=it><span class=chipl style="background:#74c0fc"></span>Sin medida en el Excel</div>';
   LMAP.getContainer().classList.toggle('sinlt',LMAP.getZoom()<14);
   if(LT.length&&!LFIT){LMAP.fitBounds(LCAPA.getBounds(),{padding:[40,40],maxZoom:17,animate:false});LFIT=true}
   LCAPA.eachLayer(l=>l.redraw&&l.redraw());
   // tabla de medidas
-  const sel=$('lthac');if(sel&&!sel.dataset.ok){sel.dataset.ok=1;sel.innerHTML='<option value="">Todas las haciendas</option>'+hs.map(h=>'<option>'+h+'</option>').join('');sel.onchange=()=>setF('h',sel.value);$('lte').onchange=()=>setF('e',$('lte').value);{const cs=[...new Set(TB.map(r=>r.concesion||'Sin concesión'))].sort((a,b)=>a==='Sin concesión'?1:b==='Sin concesión'?-1:a.localeCompare(b));$('ltc').innerHTML='<option value="">Todas las concesiones</option>'+cs.map(k=>'<option>'+k+'</option>').join('');$('ltc').onchange=()=>setF('c',$('ltc').value)}$('ltq').oninput=()=>setF('q',$('ltq').value.trim())}
+  const sel=$('lthac');if(sel&&!sel.dataset.ok){sel.dataset.ok=1;sel.innerHTML='<option value="">Todas las haciendas</option>'+hs.map(h=>'<option>'+h+'</option>').join('');sel.onchange=()=>setF('h',sel.value);$('lte').onchange=()=>setF('e',$('lte').value);$('lts').onchange=()=>setF('s',$('lts').value);{const cs=[...new Set(TB.map(r=>r.concesion||'Sin concesión'))].sort((a,b)=>a==='Sin concesión'?1:b==='Sin concesión'?-1:a.localeCompare(b));$('ltc').innerHTML='<option value="">Todas las concesiones</option>'+cs.map(k=>'<option>'+k+'</option>').join('');$('ltc').onchange=()=>setF('c',$('ltc').value)}$('ltq').oninput=()=>setF('q',$('ltq').value.trim())}
   pintaTabla()}
 function estadoLote(r){const g=r.seg||null;return !g?'Sin registro':g.cat==='sembrado'?'Sembrado':g.entregado?'Entregado':(g.labores&&g.labores.length?'En proceso':(g.estado_prep||'Tamo'))}
 function pintaTabla(){
