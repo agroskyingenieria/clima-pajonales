@@ -71,6 +71,15 @@ def generar(T, destino):
                 extra[l] = {"lote": l, "hacienda": "" if pd.isna(x.get("Finca")) else str(x.get("Finca")),
                             "area_ha": None if pd.isna(a) else float(a), "estado": "" if pd.isna(x.get("Estado preparación")) else str(x.get("Estado preparación")),
                             "rec": "" if pd.isna(x.get("Fecha de recolección")) else str(x.get("Fecha de recolección"))[:10]}
+                lab, fechas = [], []
+                for col, nom in (("Rastra 1/Llanta 1", "Rastra 1"), ("Rastra 2/Llanta 2", "Rastra 2"), ("Rastra 3", "Rastra 3"), ("Rastra 4", "Rastra 4"),
+                                 ("Cincel", "Cincel"), ("LanPlane", "LanPlane"), ("Caballoneo/Láser / Tubo", "Caballoneo/Láser")):
+                    v = x.get(col)
+                    if col in g.columns and not pd.isna(v):
+                        lab.append(nom)
+                        fechas.append(str(v)[:10])
+                extra[l]["labores"] = ", ".join(lab)
+                extra[l]["ult"] = max(fechas) if fechas else ""
     except Exception as e:  # noqa: BLE001
         print(f"[arqueo] sin Seguimiento_Lotes: {e}")
     for l, x in fila_sie.items():
@@ -84,12 +93,13 @@ def generar(T, destino):
         g = r.get("seg") or {}
         e = _estado(r)
         l = str(r["lote"]).strip().upper()
-        rows.append([r["lote"], r["hacienda"], r.get("area_ha"), r.get("concesion") or "Sin concesión", e, cult.get(l, ""), g.get("siembra") or "", g.get("rec") or "", _alerta(r, e)])
+        rows.append([r["lote"], r["hacienda"], r.get("area_ha"), r.get("concesion") or "Sin concesión", e, cult.get(l, ""), g.get("siembra") or "", g.get("rec") or "",
+                     ", ".join(g.get("labores") or []), g.get("ult_fecha") or "", _alerta(r, e)])
     for l, x in extra.items():
         e = x["estado"] or "Sin registro"
-        rows.append([l, x["hacienda"], x["area_ha"], "", e, cult.get(l, ""), x.get("siembra", ""), x["rec"],
+        rows.append([l, x["hacienda"], x["area_ha"], "", e, cult.get(l, ""), x.get("siembra", ""), x["rec"], x.get("labores", ""), x.get("ult", ""),
                      "; ".join(filter(None, ["Sin registro" if e == "Sin registro" else "", "Lote sin medidas/polígono en el panel"]))])
-    rows.sort(key=lambda x: (x[8] == "", x[1], x[0]))
+    rows.sort(key=lambda x: (x[10] == "", x[1], x[0]))
     wb = Workbook()
     ws = wb.active
     ws.title = "Arqueo"
@@ -113,9 +123,9 @@ def generar(T, destino):
     ws["F2"].fill = am
     ws["A3"] = 'Si el lote está bien déjalo en blanco o pon "Sí". Si algo está mal pon "Corregir" y llena SOLO lo que cambia (lo vacío queda como está). Hacienda, área y cultivo se corrigen en las columnas blancas "real". Fechas: AAAA-MM-DD.'
     ws["A3"].font = Font(italic=True, color="555555")
-    H = ["Lote", "Hacienda", "Área (ha)", "Concesión actual", "Estado actual", "Cultivo actual", "Siembra actual", "Recolección actual", "Por revisar",
+    H = ["Lote", "Hacienda", "Área (ha)", "Concesión actual", "Estado actual", "Cultivo actual", "Siembra actual", "Recolección actual", "Labores actuales", "Última labor", "Por revisar",
          "¿Correcto?", "Hacienda real", "Área real (ha)", "Concesión real", "Estado real", "Cultivo real", "Siembra real", "Recolección real", "Labores realizadas", "Comentario"]
-    NG = 9
+    NG = 11
     hr = 5
     for i, h in enumerate(H, 1):
         c = ws.cell(hr, i, h)
@@ -140,9 +150,9 @@ def generar(T, destino):
             c.border = bd
             c.fill = bl
             c.protection = Protection(locked=False)
-            if i == 12:
+            if i == 14:
                 c.number_format = "0.00"
-            if i in (16, 17):
+            if i in (18, 19):
                 c.number_format = "yyyy-mm-dd"
     last = hr + len(rows)
     dv1 = DataValidation(type="list", formula1='"Sí,Corregir"', allow_blank=True)
@@ -161,18 +171,18 @@ def generar(T, destino):
     dv7 = DataValidation(type="list", formula1='"' + ",".join(concs) + '"', allow_blank=True, showErrorMessage=False) if concs and len(",".join(concs)) < 250 else None
     if dv7:
         ws.add_data_validation(dv7)
-        dv7.add(f"M{hr+1}:M{last}")
-    dv1.add(f"J{hr+1}:J{last}")
-    dv5.add(f"K{hr+1}:K{last}")
-    dv6.add(f"L{hr+1}:L{last}")
-    dv2.add(f"N{hr+1}:N{last}")
+        dv7.add(f"O{hr+1}:O{last}")
+    dv1.add(f"L{hr+1}:L{last}")
+    dv5.add(f"M{hr+1}:M{last}")
+    dv6.add(f"N{hr+1}:N{last}")
+    dv2.add(f"P{hr+1}:P{last}")
     if dv4:
-        dv4.add(f"O{hr+1}:O{last}")
-    dv3.add(f"P{hr+1}:Q{last}")
-    for col, w in zip("ABCDEFGHIJKLMNOPQRS", [9, 11, 9, 24, 14, 14, 13, 15, 42, 12, 13, 12, 24, 14, 14, 13, 15, 26, 30]):
+        dv4.add(f"Q{hr+1}:Q{last}")
+    dv3.add(f"R{hr+1}:S{last}")
+    for col, w in zip("ABCDEFGHIJKLMNOPQRSTU", [9, 11, 9, 24, 14, 14, 13, 15, 34, 13, 42, 12, 13, 12, 24, 14, 14, 13, 15, 30, 30]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = ws.cell(hr + 1, 2)
-    ws.auto_filter.ref = f"A{hr}:S{last}"
+    ws.auto_filter.ref = f"A{hr}:U{last}"
     ws.protection.sheet = True
     ws.protection.autoFilter = False
     ws.protection.sort = False
@@ -181,4 +191,4 @@ def generar(T, destino):
     ws.cell(2, 3).protection = Protection(locked=False)
     ws.cell(2, 6).protection = Protection(locked=False)
     wb.save(destino)
-    print(f"[arqueo] {destino}: {len(rows)} lotes ({len(extra)} fuera de la tabla), {sum(1 for r in rows if r[8])} con alerta, cultivos: {cults}")
+    print(f"[arqueo] {destino}: {len(rows)} lotes ({len(extra)} fuera de la tabla), {sum(1 for r in rows if r[10])} con alerta, cultivos: {cults}")
