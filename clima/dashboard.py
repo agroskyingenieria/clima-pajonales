@@ -715,9 +715,10 @@ function svgBars(vals,labels,opt={}){
   for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*(1-i/4);s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#e5e9ef"/><text x="${pl-4}" y="${y+4}" font-size="11" text-anchor="end" fill="#666">${(mx*i/4).toFixed(mx<10?1:0)}</text>`}
   vals.forEach((v,i)=>{const x=pl+i*bw+bw*.2,w=bw*.6;
     if(v!=null){const h=(H-pt-pb)*v/mx;s+=`<rect x="${x}" y="${H-pb-h}" width="${w}" height="${h}" fill="${opt.color||'#1f6fd1'}"/>`;
-      s+=`<text x="${x+w/2}" y="${H-pb-h-3}" font-size="11" text-anchor="middle">${v.toFixed(1)}</text>`}
+      if(!(opt.lo&&opt.hi&&opt.lo[i]!=null))s+=`<text x="${x+w/2}" y="${H-pb-h-3}" font-size="11" text-anchor="middle">${v.toFixed(1)}</text>`}
     if(opt.lo&&opt.hi&&opt.lo[i]!=null){const yl=H-pb-(H-pt-pb)*opt.lo[i]/mx,yh=H-pb-(H-pt-pb)*opt.hi[i]/mx,cx=x+w/2;
-      s+=`<line x1="${cx}" x2="${cx}" y1="${yl}" y2="${yh}" stroke="#1b2430" stroke-width="1.5"/><line x1="${cx-5}" x2="${cx+5}" y1="${yh}" y2="${yh}" stroke="#1b2430"/><line x1="${cx-5}" x2="${cx+5}" y1="${yl}" y2="${yl}" stroke="#1b2430"/>`}
+      s+=`<line x1="${cx}" x2="${cx}" y1="${yl}" y2="${yh}" stroke="#1b2430" stroke-width="1.5"/><line x1="${cx-5}" x2="${cx+5}" y1="${yh}" y2="${yh}" stroke="#1b2430"/><line x1="${cx-5}" x2="${cx+5}" y1="${yl}" y2="${yl}" stroke="#1b2430"/>`;
+      if(v!=null)s+=`<text x="${cx+8}" y="${H-pb-(H-pt-pb)*v/mx+4}" font-size="12" font-weight="700" text-anchor="start" fill="#1b2430" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${v.toFixed(1)}</text>`}
     s+=`<text x="${pl+i*bw+bw/2}" y="${H-pb+14}" font-size="11" text-anchor="middle" fill="#444">${labels[i]}</text>`;});
   if(opt.prob){let pts='';const y0=50,y1=16;
     opt.prob.forEach((p,i)=>{if(p==null)return;const x=pl+i*bw+bw/2,y=y0-(y0-y1)*p/100;pts+=`${x},${y} `;s+=`<circle cx="${x}" cy="${y}" r="4" fill="#e8590c"/><text x="${x}" y="${y-8}" font-size="11" text-anchor="middle" fill="#e8590c">${Math.round(p)}%</text>`});
