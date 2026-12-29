@@ -109,10 +109,10 @@ def generar(T, destino):
     ws["E2"] = "Realizado por:"
     ws["E2"].font = Font(bold=True)
     ws["F2"].fill = am
-    ws["A3"] = 'Si el lote está bien déjalo en blanco o pon "Sí". Si algo está mal pon "Corregir" y llena SOLO lo que cambia (lo vacío queda como está). Fechas: AAAA-MM-DD.'
+    ws["A3"] = 'Si el lote está bien déjalo en blanco o pon "Sí". Si algo está mal pon "Corregir" y llena SOLO lo que cambia (lo vacío queda como está). Hacienda, área y cultivo se corrigen en las columnas blancas "real". Fechas: AAAA-MM-DD.'
     ws["A3"].font = Font(italic=True, color="555555")
     H = ["Lote", "Hacienda", "Área (ha)", "Estado actual", "Cultivo actual", "Siembra actual", "Recolección actual", "Por revisar",
-         "¿Correcto?", "Estado real", "Cultivo real", "Siembra real", "Recolección real", "Labores realizadas", "Comentario"]
+         "¿Correcto?", "Hacienda real", "Área real (ha)", "Estado real", "Cultivo real", "Siembra real", "Recolección real", "Labores realizadas", "Comentario"]
     NG = 8
     hr = 5
     for i, h in enumerate(H, 1):
@@ -138,7 +138,9 @@ def generar(T, destino):
             c.border = bd
             c.fill = bl
             c.protection = Protection(locked=False)
-            if i in (12, 13):
+            if i == 11:
+                c.number_format = "0.00"
+            if i in (14, 15):
                 c.number_format = "yyyy-mm-dd"
     last = hr + len(rows)
     dv1 = DataValidation(type="list", formula1='"Sí,Corregir"', allow_blank=True)
@@ -147,17 +149,23 @@ def generar(T, destino):
                          errorTitle="Fecha", error="Escribe una fecha válida, por ejemplo 2026-12-29")
     cults = sorted({c for c in cult.values() if c})
     dv4 = DataValidation(type="list", formula1='"' + ",".join(cults) + '"', allow_blank=True, showErrorMessage=False) if cults and len(",".join(cults)) < 250 else None
-    for dv in (dv1, dv2, dv3) + ((dv4,) if dv4 else ()):
+    haciendas = sorted({str(r[1]) for r in rows if r[1]}) or ["Pajonales", "Triunfo"]
+    dv5 = DataValidation(type="list", formula1='"' + ",".join(haciendas) + '"', allow_blank=True, showErrorMessage=False)
+    dv6 = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True, showErrorMessage=True,
+                         errorTitle="Área", error="Escribe el área en hectáreas, por ejemplo 12.5")
+    for dv in (dv1, dv2, dv3, dv5, dv6) + ((dv4,) if dv4 else ()):
         ws.add_data_validation(dv)
     dv1.add(f"I{hr+1}:I{last}")
-    dv2.add(f"J{hr+1}:J{last}")
+    dv5.add(f"J{hr+1}:J{last}")
+    dv6.add(f"K{hr+1}:K{last}")
+    dv2.add(f"L{hr+1}:L{last}")
     if dv4:
-        dv4.add(f"K{hr+1}:K{last}")
-    dv3.add(f"L{hr+1}:M{last}")
-    for col, w in zip("ABCDEFGHIJKLMNO", [9, 11, 9, 14, 14, 13, 15, 42, 12, 14, 14, 13, 15, 26, 30]):
+        dv4.add(f"M{hr+1}:M{last}")
+    dv3.add(f"N{hr+1}:O{last}")
+    for col, w in zip("ABCDEFGHIJKLMNOPQ", [9, 11, 9, 14, 14, 13, 15, 42, 12, 13, 12, 14, 14, 13, 15, 26, 30]):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = ws.cell(hr + 1, 2)
-    ws.auto_filter.ref = f"A{hr}:O{last}"
+    ws.auto_filter.ref = f"A{hr}:Q{last}"
     ws.protection.sheet = True
     ws.protection.autoFilter = False
     ws.protection.sort = False
