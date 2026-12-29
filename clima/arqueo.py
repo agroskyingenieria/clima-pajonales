@@ -56,6 +56,8 @@ def generar(T, destino):
     cult, fila_sie = {}, {}
     if not sie.empty:
         sie["lote"] = sie["lote"].astype(str).str.strip().str.upper()
+        from .correcciones import alias
+        sie["lote"] = sie["lote"].map(lambda z: alias(corr).get(z, z))
         sie = sie.sort_values(["lote", "has"], ascending=[True, False])
         for _, x in sie.iterrows():
             fila_sie.setdefault(x["lote"], x)
@@ -93,6 +95,7 @@ def generar(T, destino):
             e = extra.setdefault(l, {"lote": l, "hacienda": "", "area_ha": None, "estado": "", "rec": ""})
             e["area_ha"] = e["area_ha"] if e["area_ha"] else float(x["has"])
             e["estado"] = "Sembrado"
+            e["hacienda"] = e["hacienda"] or (corr.get(l) or {}).get("hacienda", "")
             e["siembra"] = str(x["fecha_siembra"])
     rows = []
     for r in T:
@@ -103,7 +106,7 @@ def generar(T, destino):
                      ", ".join(g.get("labores") or []), g.get("ult_fecha") or "", _alerta(r, e)])
     for l, x in extra.items():
         e = x["estado"] or "Sin registro"
-        rows.append([l, x["hacienda"], x["area_ha"], "", e, cult.get(l, ""), x.get("siembra", ""), x["rec"], x.get("labores", ""), x.get("ult", ""),
+        rows.append([l, x["hacienda"] or (corr.get(l) or {}).get("hacienda", ""), x["area_ha"], (corr.get(l) or {}).get("concesion", ""), e, cult.get(l, ""), x.get("siembra", ""), x["rec"], x.get("labores", ""), x.get("ult", ""),
                      "; ".join(filter(None, ["Sin registro" if e == "Sin registro" else "", "Lote sin medidas/polígono en el panel"]))])
     rows.sort(key=lambda x: (x[10] == "", x[1], x[0]))
     wb = Workbook()

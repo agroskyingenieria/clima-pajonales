@@ -12,10 +12,19 @@ def cargar():
     f = DATOS / "Correcciones_arqueo.csv"
     if not f.exists():
         return {}
-    d = pd.read_csv(f, dtype=str).fillna("")
-    return {str(r.lote).strip().upper(): {"oculto": str(r.oculto).strip() == "1", "estado": r.estado.strip(), "cultivo": r.cultivo.strip().upper(),
-                                          "labores": [x.strip() for x in r.labores.split(";") if x.strip()], "ult_labor": r.ult_labor.strip(), "ult_fecha": r.ult_fecha.strip()}
-            for r in d.itertuples(index=False) if str(r.lote).strip()}
+    t = pd.read_csv(f, dtype=str).fillna("")
+    d = {str(r.lote).strip().upper(): {"oculto": str(r.oculto).strip() == "1", "estado": r.estado.strip(), "cultivo": r.cultivo.strip().upper(),
+                                          "labores": [x.strip() for x in r.labores.split(";") if x.strip()], "ult_labor": r.ult_labor.strip(), "ult_fecha": r.ult_fecha.strip(),
+                                          "concesion": r.concesion.strip().upper(), "hacienda": r.hacienda.strip().title(), "nuevo_nombre": r.nuevo_nombre.strip().upper()}
+            for r in t.itertuples(index=False) if str(r.lote).strip()}
+    for v in list(d.values()):
+        if v["nuevo_nombre"]:
+            d.setdefault(v["nuevo_nombre"], v)
+    return d
+
+
+def alias(corr):
+    return {k: v["nuevo_nombre"] for k, v in corr.items() if v.get("nuevo_nombre")}
 
 
 def ocultos(corr):
