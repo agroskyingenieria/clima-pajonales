@@ -49,6 +49,9 @@ def _leer_csv(n):
 
 
 def generar(T, destino):
+    from .correcciones import cargar, ocultos
+    corr = cargar()
+    oculto = ocultos(corr)
     sie = _leer_csv("Siembras_abiertas.csv")
     cult, fila_sie = {}, {}
     if not sie.empty:
@@ -59,6 +62,9 @@ def generar(T, destino):
             c = str(x.get("cultivo", "") if "cultivo" in sie.columns else "")
             if c and c.lower() != "nan":
                 cult.setdefault(x["lote"], c)
+    for k, v in corr.items():
+        if v["cultivo"]:
+            cult[k] = v["cultivo"]
     # lotes que no están en la tabla del panel (sin medidas): Estado_lotes y Siembra y recolección
     conocidos = {str(r["lote"]).strip().upper() for r in T}
     extra = {}
@@ -66,7 +72,7 @@ def generar(T, destino):
         g = pd.read_excel(DATOS / "Seguimiento_Lotes.xlsx", sheet_name="Datos", dtype={"Lote": str})
         for _, x in g.iterrows():
             l = str(x.get("Lote", "")).strip().upper()
-            if l and l != "NAN" and l not in conocidos:
+            if l and l != "NAN" and l not in conocidos and l not in oculto:
                 a = x.get("Área (ha)")
                 extra[l] = {"lote": l, "hacienda": "" if pd.isna(x.get("Finca")) else str(x.get("Finca")),
                             "area_ha": None if pd.isna(a) else float(a), "estado": "" if pd.isna(x.get("Estado preparación")) else str(x.get("Estado preparación")),
@@ -83,7 +89,7 @@ def generar(T, destino):
     except Exception as e:  # noqa: BLE001
         print(f"[arqueo] sin Seguimiento_Lotes: {e}")
     for l, x in fila_sie.items():
-        if l not in conocidos:
+        if l not in conocidos and l not in oculto:
             e = extra.setdefault(l, {"lote": l, "hacienda": "", "area_ha": None, "estado": "", "rec": ""})
             e["area_ha"] = e["area_ha"] if e["area_ha"] else float(x["has"])
             e["estado"] = "Sembrado"

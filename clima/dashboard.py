@@ -333,7 +333,10 @@ def lotes():
                     conc[str(r[0]).strip().upper()] = str(r[1]).strip()
         except Exception as e:  # noqa: BLE001
             print(f"[lotes] AVISO: no se pudo leer {xc.name}: {e}")
-    seg = seguimiento()
+    from .correcciones import cargar as _corr_cargar, aplicar_seg as _corr_seg, ocultos as _corr_ocultos
+    corr = _corr_cargar()
+    oculto = _corr_ocultos(corr)
+    seg = _corr_seg(seguimiento(), corr)
     mapa, usados = [], set()
     if gj.exists():
         try:
@@ -346,6 +349,8 @@ def lotes():
             if not polys:
                 continue
             cod = str(pr.get("lote", "")).strip()
+            if cod.upper() in oculto:
+                continue
             m = medidas.get(cod.upper())
             usados.add(cod.upper()) if m else None
             ad = pr.get("area_dibujo_ha")
@@ -358,7 +363,7 @@ def lotes():
                          "hacienda": m["hacienda"] if m else ("Triunfo" if "TRIUNFO" in str(pr.get("grupo","")).upper() else "Pajonales"), "hacienda_fuente": "Excel" if m else "según la carpeta del archivo cargado", "grupo": pr.get("grupo"),
                          "area_excel": ae, "area_dibujo": ad, "estado": est, "seg": seg.get(cod.upper()), "textura": textura.get(cod.upper()), "concesion": conc.get(cod.upper()),
                          "polys": [[[[round(p[1], 6), round(p[0], 6)] for p in ring] for ring in poly] for poly in polys]})
-    tabla = [{"lote": v["lote"], "hacienda": v["hacienda"], "area_ha": v["area_ha"], "en_mapa": k in usados, "textura": textura.get(k), "concesion": conc.get(k), "seg": (seg.get(v["lote"].upper()) or [None])[0]} for k, v in medidas.items()]
+    tabla = [{"lote": v["lote"], "hacienda": v["hacienda"], "area_ha": v["area_ha"], "en_mapa": k in usados, "textura": textura.get(k), "concesion": conc.get(k), "cultivo": (corr.get(k) or {}).get("cultivo") or None, "seg": (seg.get(v["lote"].upper()) or [None])[0]} for k, v in medidas.items() if k not in oculto]
     tabla.sort(key=lambda r: (r["hacienda"], r["lote"].upper().zfill(6) if not r["lote"][:1].isdigit() else r["lote"].upper()))
     en_mapa = {m["lote"].upper() for m in mapa}
     seg_sin_dibujo = sorted(k for k in seg if k not in en_mapa)
