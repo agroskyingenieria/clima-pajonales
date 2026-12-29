@@ -146,7 +146,7 @@ def siembras_abiertas(sr_bytes: bytes) -> "pd.DataFrame":
     «Estado del lote»: SEMBRADO o con edad 0-30 … 90-120, con hectáreas > 0). Columnas: lote, has, fecha_siembra (FECHA DE SIEMBRA tal cual).
     La edad se calcula en el panel como hoy − (fecha de siembra + 8 días). No incluye datos de personal."""
     c = pd.read_excel(io.BytesIO(sr_bytes), sheet_name="Consolidado", nrows=80000,
-                      usecols=["LOTE", "FECHA DE SIEMBRA", "FECHA DE COSECHA REAL", "ESTADO", "ESTADO DEL LOTE", "HAS DEL ESTADO"])
+                      usecols=["LOTE", "CULTIVO", "FECHA DE SIEMBRA", "FECHA DE COSECHA REAL", "ESTADO", "ESTADO DEL LOTE", "HAS DEL ESTADO"])
     c = c[c["LOTE"].notna()].copy()
     est = c["ESTADO DEL LOTE"].astype(str).str.strip().str.upper().str.replace(" ", "", regex=False)
     # OJO: la columna ESTADO del Excel cambió de significado (hoy dice TERMINADO en lotes sembrados), por eso ya no se usa.
@@ -169,7 +169,8 @@ def siembras_abiertas(sr_bytes: bytes) -> "pd.DataFrame":
         cand = [d for d in tiq.get(l, []) if d >= fs] + ([r] if pd.notna(r) and r >= fs else [])
         fc.append(max(cand).strftime("%Y-%m-%d") if cand else "")
     out = pd.DataFrame({"lote": c["LOTE"].map(_lote_norm), "has": pd.to_numeric(c["HAS DEL ESTADO"], errors="coerce"),
-                        "fecha_siembra": c["fecha_siembra"].dt.strftime("%Y-%m-%d"), "fecha_cosecha": fc})
+                        "fecha_siembra": c["fecha_siembra"].dt.strftime("%Y-%m-%d"), "fecha_cosecha": fc,
+                        "cultivo": c["CULTIVO"].fillna("").astype(str).str.strip().str.upper().replace("NAN", "")})
     return out.sort_values(["lote", "fecha_siembra"]).reset_index(drop=True)
 
 
