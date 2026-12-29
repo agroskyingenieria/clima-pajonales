@@ -62,3 +62,17 @@ def aplicar_seg(seg, corr):
                 reg["cat"] = _cat(reg["dias"])
         seg[lt] = [reg] + filas[1:]
     return seg
+
+
+def no_arroz(corr):
+    """Lotes cuyo cultivo NO es arroz (Siembras_abiertas.csv; la corrección del arqueo manda). El panel solo trabaja con arroz."""
+    f = DATOS / "Siembras_abiertas.csv"
+    por = {}
+    if f.exists() and "cultivo" in pd.read_csv(f, nrows=1).columns:
+        for r in pd.read_csv(f, dtype=str).fillna("").itertuples(index=False):
+            por.setdefault(str(r.lote).strip().upper(), set()).add(str(r.cultivo).strip().upper())
+    out = {k for k, v in por.items() if v and "ARROZ" not in v}
+    for k, v in corr.items():
+        if v.get("cultivo"):
+            (out.discard if v["cultivo"] == "ARROZ" else out.add)(k)
+    return out

@@ -338,13 +338,16 @@ def lotes():
             print(f"[lotes] AVISO: no se pudo leer {xc.name}: {e}")
     from .correcciones import cargar as _corr_cargar, aplicar_seg as _corr_seg, ocultos as _corr_ocultos
     corr = _corr_cargar()
-    oculto = _corr_ocultos(corr)
+    from .correcciones import no_arroz as _corr_noarroz
+    oculto = _corr_ocultos(corr) | _corr_noarroz(corr)
     for k, v in corr.items():
         if v.get("concesion"):
             conc[k] = v["concesion"]
         if v.get("hacienda") and k in medidas:
             medidas[k]["hacienda"] = v["hacienda"]
     seg = _corr_seg(seguimiento(), corr)
+    for _k in oculto:
+        seg.pop(_k, None)
     mapa, usados = [], set()
     if gj.exists():
         try:

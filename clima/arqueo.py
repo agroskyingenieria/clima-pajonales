@@ -49,9 +49,9 @@ def _leer_csv(n):
 
 
 def generar(T, destino):
-    from .correcciones import cargar, ocultos
+    from .correcciones import cargar, ocultos, no_arroz
     corr = cargar()
-    oculto = ocultos(corr)
+    oculto = ocultos(corr) | no_arroz(corr)
     sie = _leer_csv("Siembras_abiertas.csv")
     cult, fila_sie = {}, {}
     if not sie.empty:
