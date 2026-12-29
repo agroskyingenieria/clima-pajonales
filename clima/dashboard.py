@@ -565,6 +565,11 @@ def construir():
         datos["mapa"] = None
     (DOCS / "datos.json").write_text(json.dumps(datos, ensure_ascii=False, allow_nan=False), encoding="utf-8")
     (DOCS / "index.html").write_text(HTML, encoding="utf-8")
+    try:
+        from .arqueo import generar as _arqueo
+        _arqueo(datos.get("lotes", {}).get("tabla", []), DOCS / "Arqueo_lotes.xlsx")
+    except Exception as e:
+        print(f"[arqueo] no se pudo generar: {e}")
     print("[dashboard] docs/index.html y docs/datos.json generados")
 
 
@@ -936,7 +941,7 @@ function pintaTabla(){
     const d=!g||g.dias==null?'–':g.dias+(sem?' (edad)':g.entregado?' (a la entrega)':'');
     return `<tr class="${r.en_mapa?'go':''}" ${r.en_mapa?`onclick="irLote('${r.lote}')"`:''}><td><b>${r.lote}</b></td><td>${r.hacienda}</td><td>${nf(r.area_ha,2)}</td><td>${r.concesion||'Sin concesión'}</td><td>${est}</td><td>${lab}</td><td>${ul}</td><td>${g&&g.rec||'–'}</td><td>${d}</td><td>${g&&g.siembra||'–'}</td><td>${g&&g.obs||''}</td></tr>`};
   window.LEXP=x.map(r=>{const g=r.seg||null,sem=g&&g.cat==='sembrado';return [r.lote,r.hacienda,r.area_ha==null?'':r.area_ha,r.concesion||'Sin concesión',estadoLote(r),!g||sem?'':(g.labores||[]).join(', '),!g||sem||g.entregado?'':(g.ult_fecha||''),g&&g.rec||'',!g||g.dias==null?'':g.dias,g&&g.siembra||'',g&&g.obs||'']});
-  $('lttab').innerHTML='<div class=meta style="margin:6px 0"><button id=lexp onclick="exportaLotes()">⬇ Exportar tabla filtrada (Excel/CSV)</button> '+x.length+' lotes</div><table><thead><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Concesión</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr></thead><tbody>'+x.map(fila).join('')+'</tbody></table>'}
+  $('lttab').innerHTML='<div class=meta style="margin:6px 0"><button id=lexp onclick="exportaLotes()">⬇ Exportar tabla filtrada (Excel/CSV)</button> <a id=larq href="Arqueo_lotes.xlsx" download style="display:inline-block;padding:4px 10px;border:1px solid #1f6fd1;border-radius:6px;background:#1f6fd1;color:#fff;text-decoration:none;font-size:13px">⬇ Descargar plantilla de arqueo</a> '+x.length+' lotes</div><table><thead><tr><th>Lote</th><th>Hacienda</th><th>Área (ha)</th><th>Concesión</th><th>Estado</th><th>Labores</th><th>Última labor</th><th>Recolección</th><th>Días</th><th>Siembra</th><th>Observación</th></tr></thead><tbody>'+x.map(fila).join('')+'</tbody></table>'}
 function exportaLotes(){const H=['Lote','Hacienda','Área (ha)','Concesión','Estado','Labores','Última labor','Recolección','Días','Siembra','Observación'];
   const q=v=>{v=String(v==null?'':v);return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const fl=[LF.h&&'Hacienda: '+LF.h,LF.c&&'Concesión: '+LF.c,LF.e&&'Estado: '+LF.e,LF.s&&'Siembra: '+LF.s,LF.q&&'Búsqueda: '+LF.q].filter(Boolean);
