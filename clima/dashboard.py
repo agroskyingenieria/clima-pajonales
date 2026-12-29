@@ -271,7 +271,8 @@ def _siembras_consolidado(out, hoy):
         print(f"[seguimiento] AVISO: no se pudo leer {f.name}: {e}")
         return
     from .correcciones import cargar as _cc, alias as _al
-    _corr_alias = _al(_cc())
+    _corr_all = _cc()
+    _corr_alias = _al(_corr_all)
     por, cosech = {}, {}
     for r in sa.itertuples(index=False):
         fs = pd.to_datetime(r.fecha_siembra, errors="coerce")
@@ -281,6 +282,9 @@ def _siembras_consolidado(out, hoy):
         fc = pd.to_datetime(getattr(r, "fecha_cosecha", None), errors="coerce")
         lt = str(r.lote).strip().upper()
         lt = _corr_alias.get(lt, lt)
+        _ro = (_corr_all.get(lt) or {}).get("recoleccion")
+        if _ro and pd.to_datetime(_ro) >= fs:  # recolección corregida en el arqueo, posterior a la siembra: ya no es «sembrado»
+            fc, edad = pd.to_datetime(_ro), 999
         if edad > 130 and pd.notna(fc):  # más de 130 días y ya tiene fecha de recolección: ya no es «sembrado», pasa a poscosecha
             cosech.setdefault(lt, []).append(fc)
             continue
@@ -345,7 +349,7 @@ def lotes():
             conc[k] = v["concesion"]
         if v.get("hacienda") and k in medidas:
             medidas[k]["hacienda"] = v["hacienda"]
-    seg = _corr_seg(seguimiento(), corr)
+    seg = _corr_seg(seguimiento(), corr, _ahora().date())
     for _k in oculto:
         seg.pop(_k, None)
     mapa, usados = [], set()

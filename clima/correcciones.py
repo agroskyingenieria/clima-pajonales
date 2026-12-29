@@ -15,7 +15,7 @@ def cargar():
     t = pd.read_csv(f, dtype=str).fillna("")
     d = {str(r.lote).strip().upper(): {"oculto": str(r.oculto).strip() == "1", "estado": r.estado.strip(), "cultivo": r.cultivo.strip().upper(),
                                           "labores": [x.strip() for x in r.labores.split(";") if x.strip()], "ult_labor": r.ult_labor.strip(), "ult_fecha": r.ult_fecha.strip(),
-                                          "concesion": r.concesion.strip().upper(), "hacienda": r.hacienda.strip().title(), "nuevo_nombre": r.nuevo_nombre.strip().upper()}
+                                          "concesion": r.concesion.strip().upper(), "hacienda": r.hacienda.strip().title(), "nuevo_nombre": r.nuevo_nombre.strip().upper(), "recoleccion": str(getattr(r, "recoleccion", "")).strip()}
             for r in t.itertuples(index=False) if str(r.lote).strip()}
     for v in list(d.values()):
         if v["nuevo_nombre"]:
@@ -35,12 +35,12 @@ def _cat(d):
     return "sin_fecha" if d is None else "p30" if d <= 30 else "p60" if d <= 60 else "p90" if d <= 90 else "p120" if d <= 120 else "p120m"
 
 
-def aplicar_seg(seg, corr):
+def aplicar_seg(seg, corr, hoy=None):
     for lt, c in corr.items():
         if c["oculto"]:
             seg.pop(lt, None)
             continue
-        if not (c["estado"] or c["labores"]):
+        if not (c["estado"] or c["labores"] or c.get("recoleccion")):
             continue
         filas = seg.get(lt) or []
         reg = dict(_VACIO)
@@ -49,6 +49,13 @@ def aplicar_seg(seg, corr):
             reg["labores"] = list(c["labores"])
             reg["ult_labor"] = c["ult_labor"] or c["labores"][-1]
             reg["ult_fecha"] = c["ult_fecha"] or None
+        if c.get("recoleccion") and reg.get("cat") != "sembrado":
+            reg["rec"] = c["recoleccion"]
+            reg["estado_siembra"] = None
+            reg["siembra"] = None
+            if not c["estado"] or c["estado"].lower() != "entregado":
+                reg["dias"] = ((hoy or date.today()) - pd.to_datetime(c["recoleccion"]).date()).days
+                reg["cat"] = _cat(reg["dias"])
         if c["estado"] and reg.get("cat") != "sembrado":
             reg["estado_prep"] = c["estado"]
             reg["entregado"] = c["estado"].lower() == "entregado"
