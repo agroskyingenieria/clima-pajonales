@@ -370,6 +370,10 @@ def campana_num(siembra, inicio, mes_texto, siembras_lote, hoy) -> int:
     return min(len(previas) + 1, 2)
 
 
+# Lotes que el usuario pidió quitar de todas partes (ya no existen o no son arroz): se borran de Estado_lotes y se ignoran en el reporte.
+LOTES_RETIRADOS = {"132", "414", "484", "610", "616", "619", "709A"}
+
+
 def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, siembras: dict | None = None, hoy: datetime | None = None):
     """Devuelve (bytes_nuevos | None si no hay cambios, resumen). Solo toca la hoja Datos (y las fórmulas de Resumen al migrar).
 
@@ -378,6 +382,9 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
     labores/siembra; entonces se abre una fila nueva con «Fecha de recolección» = último tiquete de esa cosecha.
     Solo se asignan a la fila vigente las labores y la siembra posteriores a su fecha de recolección."""
     cosechas, siembras = cosechas or {}, siembras or {}
+    labores = {k: v for k, v in labores.items() if k not in LOTES_RETIRADOS}
+    cosechas = {k: v for k, v in cosechas.items() if k not in LOTES_RETIRADOS}
+    siembras = {k: v for k, v in siembras.items() if k not in LOTES_RETIRADOS}
     wb = openpyxl.load_workbook(io.BytesIO(estado_bytes))
     ws = wb["Datos"]
     hdr = next(r for r in range(1, 6) if {"lote", "finca"} <= {str(ws.cell(r, c).value or "").strip().lower() for c in range(1, ws.max_column + 1)})
@@ -400,6 +407,17 @@ def aplicar(estado_bytes: bytes, labores: dict, cosechas: dict | None = None, si
         _insertar_rastra4_cincel(wb, ws, hdr, cab)
         cab = leer()
         migrado = True
+    quitadas = [r for r in range(hdr + 1, ws.max_row + 1) if _lote_norm(ws.cell(r, cab["lote"]).value) in LOTES_RETIRADOS]
+    for r in reversed(quitadas):
+        ws.delete_rows(r)
+    if quitadas:
+        migrado = True
+        cdd = next((v for k, v in cab.items() if k.startswith("dias")), None)
+        if cdd:
+            for r in range(hdr + 1, ws.max_row + 1):
+                if isinstance(ws.cell(r, cdd).value, str) and ws.cell(r, cdd).value.startswith("="):
+                    ws.cell(r, cdd).value = f'=IF(E{r}="","",TODAY()-E{r})'
+        print(f"[estado_lotes] filas quitadas de Estado_lotes: {len(quitadas)}")
     pref = {C_R1: ("rastra 1",), C_R2: ("rastra 2",), C_R3: ("rastra 3",), C_R4: ("rastra 4",), C_CIN: ("cincel",), C_LAN: ("lanplane", "landplane"), C_CAB: ("caballoneo",)}
 
     def C(nombre):  # tolera que el usuario renombre encabezados (p. ej. «Caballoneo/Láser / Tubo»)
