@@ -81,13 +81,12 @@ def correr():
 
 # ---- Calibración de la probabilidad de lluvia ≥5 mm (se reajusta sola con cada día nuevo medido) ----
 BORDES_P5 = [0, 10, 30, 50, 70, 101]   # % que dice el conjunto de modelos
-K_PRIOR = 8                           # "días virtuales" con la frecuencia base: evita saltos con pocos datos
+K_PRIOR = 60                          # peso (en pronósticos) de lo que dicen los modelos; los pronósticos de un mismo día son casi repetidos, 60 ≈ 7 días independientes
 
 
 def curva_p5(d: pd.DataFrame) -> pd.DataFrame:
     """Fiabilidad empírica: cuando el conjunto de modelos dice X % de ≥5 mm, ¿qué % de veces llovió ≥5 mm?
-    Solo con días completos de estaciones automáticas. Cada tramo se acerca a la frecuencia base real
-    (K_PRIOR días virtuales) y se obliga a que crezca con la probabilidad bruta. Se escribe calibracion_p5.csv."""
+    Solo con días completos de estaciones automáticas. Cada tramo parte de lo que dicen los propios modelos (K_PRIOR pronósticos virtuales) y se mueve hacia lo observado a medida que hay más días y se obliga a que crezca con la probabilidad bruta. Se escribe calibracion_p5.csv."""
     cols = ["desde", "hasta", "n", "llovio_5mm", "x_medio", "real_pct", "ajustada_pct"]
     if d.empty or "pron_prob_ge5mm_pct" not in d:
         return pd.DataFrame(columns=cols)
@@ -102,7 +101,7 @@ def curva_p5(d: pd.DataFrame) -> pd.DataFrame:
         f.append({"desde": lo, "hasta": min(hi, 100), "n": n, "llovio_5mm": k,
                   "x_medio": round(float(h.pron_prob_ge5mm_pct.mean()), 1) if n else (lo + min(hi, 100)) / 2,
                   "real_pct": round(100 * k / n, 1) if n else None,
-                  "ajustada_pct": 100 * (k + K_PRIOR * base) / (n + K_PRIOR)})
+                  "ajustada_pct": 100 * (k + K_PRIOR * ((float(h.pron_prob_ge5mm_pct.mean()) / 100) if n else base)) / (n + K_PRIOR)})
     r = pd.DataFrame(f)
     r["ajustada_pct"] = r.ajustada_pct.cummax().round(1)      # nunca baja al subir la probabilidad bruta
     r.to_csv(DATOS / "calibracion_p5.csv", index=False)
